@@ -206,6 +206,35 @@
   }
 }
 
+@keyframes float3dCardA {
+  0%, 100% {
+    transform: rotateX(10deg) rotateY(20deg) rotateZ(-2deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotateX(-8deg) rotateY(-18deg) rotateZ(2deg) translate3d(0, -10px, 8px);
+  }
+}
+
+@keyframes float3dCardB {
+  0%, 100% {
+    transform: rotateX(-9deg) rotateY(-20deg) rotateZ(2deg) translate3d(0, -6px, 0);
+  }
+  50% {
+    transform: rotateX(10deg) rotateY(18deg) rotateZ(-2deg) translate3d(0, 8px, 10px);
+  }
+}
+
+@keyframes codeActiveScan {
+  0%, 100% {
+    transform: translateY(0%);
+    opacity: 0.55;
+  }
+  50% {
+    transform: translateY(220%);
+    opacity: 0.95;
+  }
+}
+
 .animate-orbit-a {
   animation: orbitA 13s ease-in-out infinite;
 }
@@ -279,6 +308,20 @@
   animation: spin3dPyramid 12s linear infinite;
 }
 
+.animate-float-3d-card-a {
+  transform-style: preserve-3d;
+  animation: float3dCardA 7s ease-in-out infinite;
+}
+
+.animate-float-3d-card-b {
+  transform-style: preserve-3d;
+  animation: float3dCardB 8s ease-in-out infinite;
+}
+
+.animate-code-scan {
+  animation: codeActiveScan 3.4s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bg-dot-grid,
   .animate-orbit-a,
@@ -295,7 +338,10 @@
   .animate-spin-3d-cube,
   .animate-spin-3d-cube-reverse,
   .animate-spin-3d-gyro,
-  .animate-spin-3d-pyramid {
+  .animate-spin-3d-pyramid,
+  .animate-float-3d-card-a,
+  .animate-float-3d-card-b,
+  .animate-code-scan {
     animation: none !important;
   }
 }
