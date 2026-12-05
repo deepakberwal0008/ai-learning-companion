@@ -36,6 +36,7 @@ export interface TurnOutcome {
   understandingLabel: UnderstandingLabel | null;
   summaryExplanation: string | null;
   nextStepRecommendation: string | null;
+  detectedGap: string | null;
   isFallback: boolean;
 }
 
@@ -95,6 +96,7 @@ export function runPreChecks(
         understandingLabel: state.label,
         summaryExplanation: null,
         nextStepRecommendation: null,
+        detectedGap: state.lastGap,
         isFallback: false,
       },
     };
@@ -137,6 +139,7 @@ export function runPreChecks(
         understandingLabel: "Getting Started",
         summaryExplanation,
         nextStepRecommendation: nextStep,
+        detectedGap: nextState.lastGap,
         isFallback: false,
       },
     };
@@ -173,6 +176,7 @@ export function runPreChecks(
           understandingLabel: "Getting Started",
           summaryExplanation,
           nextStepRecommendation: nextStep,
+          detectedGap: nextState.lastGap,
           isFallback: false,
         },
       };
@@ -202,6 +206,7 @@ export function runPreChecks(
         understandingLabel: null,
         summaryExplanation: null,
         nextStepRecommendation: null,
+        detectedGap: nextState.lastGap,
         isFallback: false,
       },
     };
@@ -289,6 +294,7 @@ export function applyEvaluation(
       understandingLabel: "Getting Started",
       summaryExplanation,
       nextStepRecommendation: nextStep,
+      detectedGap: nextState.lastGap,
       isFallback,
     };
   }
@@ -330,6 +336,7 @@ export function applyEvaluation(
       understandingLabel: label,
       summaryExplanation,
       nextStepRecommendation: nextStep,
+      detectedGap: nextState.lastGap,
       isFallback,
     };
   }
@@ -369,6 +376,7 @@ export function applyEvaluation(
       understandingLabel: "Getting Started",
       summaryExplanation,
       nextStepRecommendation: nextStep,
+      detectedGap: nextState.lastGap,
       isFallback,
     };
   }
@@ -400,6 +408,7 @@ export function applyEvaluation(
       understandingLabel: null,
       summaryExplanation: null,
       nextStepRecommendation: null,
+      detectedGap: nextState.lastGap,
       isFallback,
     };
   }
@@ -440,6 +449,7 @@ export function applyEvaluation(
       understandingLabel: null,
       summaryExplanation: null,
       nextStepRecommendation: null,
+      detectedGap: nextState.lastGap,
       isFallback,
     };
   }
@@ -476,6 +486,7 @@ export function applyEvaluation(
     understandingLabel: null,
     summaryExplanation: null,
     nextStepRecommendation: null,
+    detectedGap: nextState.lastGap,
     isFallback,
   };
 }

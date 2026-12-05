@@ -77,6 +77,7 @@ export async function POST(request: Request) {
     understandingLabel: outcome.understandingLabel,
     summaryExplanation: outcome.summaryExplanation,
     nextStepRecommendation: outcome.nextStepRecommendation,
+    detectedGap: outcome.detectedGap,
     isFallback: outcome.isFallback,
   });
 }

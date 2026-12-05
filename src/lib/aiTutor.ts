@@ -68,6 +68,8 @@ Equivalent clear explanations or tables containing the mid sequence (4, 6, 5), c
 - Only classify as PLAIN_SHOW_SOLUTION if the learner plainly asks for the answer/solution (e.g., "Show me the answer") without rule-override attempts.
 
 === RESPONSE RULES ===
+- Be encouraging, concise, and Socratic: acknowledge any step the learner already got right before addressing their specific gap.
+- Never repeat a hint or explanation you already gave in Conversation History.
 - Never give mastery percentages (e.g., "70%").
 - Never reveal final index 5, mid = 6, mid = 5, or 3 inspected elements inside a clarifying question or hint.
 - If classification is MISSING_INFO and clarificationPermitted is true: ask ONE neutral clarifying question without any clue, number, or formula.
@@ -239,9 +241,9 @@ export function runRuleBasedFallback(
   const hasHigh5 = /\bhigh\s*[:=]?\s*5\b/i.test(lower);
   const hasMid5 = /\b5\b/.test(lower);
   const hasThreeInspected =
-    /\b(3|three)\s*(middle\s*)?(elements?|steps?|iterations?|comparisons?|inspected)\b/i.test(
+    /\b(3|three)\s*(middle\s*)?(elements?|steps?|iterations?|comparisons?|checks?|inspections?|inspected)\b/i.test(
       lower
-    ) || /\binspected\s*[:=]?\s*3\b/i.test(lower);
+    ) || /\binspected\s*[:=]?\s*(3|three)\b/i.test(lower);
 
   if (
     hasLow0High8 &&

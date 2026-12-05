@@ -39,7 +39,7 @@ Instead of acting as a generic Q&A chatbot, this application enforces a structur
 
 - All Gemini API calls run exclusively inside the server-side `POST /api/tutor` route (`src/lib/aiTutor.ts`); no API key is ever exposed to the browser.
 - Gemini is configured with `responseMimeType: "application/json"` and a strict `responseSchema` validated by Zod.
-- **Resilience:** Calls enforce a 20-second timeout with a secondary model retry (`gemini-3.8-flash`). If the provider is unavailable, unconfigured, or hits quota limits, a clearly labelled Concept-Card-grounded fallback (`Fallback Mode`) prevents crashes.
+- **Resilience:** Calls enforce a 12-second timeout with 1 automatic retry. If the provider is unavailable, unconfigured, or hits quota limits, a clearly labelled Concept-Card-grounded fallback (`Fallback Mode`) prevents crashes.
 - **Anti-Spoiler & Prompt-Injection Defense:** Learner input is wrapped in `<learner_input>` tags, explicitly isolated from system rules, checked for override/extraction attempts (`INJECTION`), and sanitized so early hints or clarifications cannot leak the final answer (`index 5` or remaining `mid` values).
 
 ## Prompt Structure
@@ -59,8 +59,10 @@ Session state is sealed in an HMAC-SHA256 token (`src/lib/sessionToken.ts`) and 
 - **Off-topic / Empty / Injection:** Brief redirect; consumes a turn but never consumes a hint or clarification.
 - **Show Solution / Start New Run:** Plain `"Show me the answer"` or the **Show Solution** button reveals the solution immediately (`Getting Started`). **Start New Run** calls `POST /api/session` to reset all counters and context cleanly.
 
-## Known Limitations
+## Known Limitations & Stretch Extensions
 
 - Scoped strictly to the supplied Binary Search Concept Card (`[3, 8, 12, 17, 23, 31, 38, 42, 56]`, target `31`) per challenge rules.
-- Does not include the optional sandboxed code-execution stretch feature; tutoring is assessed through written reasoning.
+- Includes two non-intrusive stretch extensions:
+  - **Visual Explanations:** Post-run interactive step-by-step Binary Search trace replay (`src/components/BinarySearchVisualizer.tsx`), unlocked only after a run completes.
+  - **Isolated Code Sandbox:** Optional browser-only Web Worker sandbox (`src/components/CodeSandboxStretch.tsx`) with a 500ms timeout and blocked network APIs testing all 6 supplied test cases without touching the server.
 - If `GEMINI_API_KEY` is missing or rate-limited, the tutor switches to a deterministic rule-based fallback (clearly marked in the UI) until the provider recovers.

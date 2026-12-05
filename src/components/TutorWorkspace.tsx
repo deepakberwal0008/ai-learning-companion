@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import BinarySearchVisualizer from "@/components/BinarySearchVisualizer";
+import CodeSandboxStretch from "@/components/CodeSandboxStretch";
 import { CONCEPT_CARD } from "@/lib/conceptCard";
 import type {
   HistoryEntry,
@@ -28,6 +29,7 @@ interface SummaryDetails {
   label: UnderstandingLabel;
   explanation: string;
   nextStep: string;
+  detectedGap: string | null;
   revealWorkedSolution: boolean;
 }
 
@@ -41,6 +43,27 @@ function formatElapsed(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function renderFormattedText(text: string, dark: boolean) {
+  const parts = text.split(/(`[^`]+`)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+      return (
+        <code
+          key={i}
+          className={`mx-0.5 rounded px-1.5 py-0.5 font-mono text-xs ${
+            dark
+              ? "bg-white/10 text-cyan-200"
+              : "bg-slate-200/70 text-slate-900"
+          }`}
+        >
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
 }
 
 export default function TutorWorkspace({
@@ -57,10 +80,22 @@ export default function TutorWorkspace({
 
   // Enhanced dynamic UI state
   const [darkMode, setDarkMode] = useState(true);
+  const [workspaceMode, setWorkspaceMode] = useState<"tutor" | "sandbox">(
+    "tutor"
+  );
   const [conceptTab, setConceptTab] = useState<"notes" | "checkpoints">(
     "notes"
   );
-  const [markedIndices, setMarkedIndices] = useState<number[]>([]);
+  const [showArchitectureModal, setShowArchitectureModal] = useState(false);
+
+  // Interactive Pointer Workbench (user-controlled, zero spoilers)
+  const [pointerBrush, setPointerBrush] = useState<"low" | "mid" | "high">(
+    "mid"
+  );
+  const [pinLow, setPinLow] = useState<number | null>(null);
+  const [pinMid, setPinMid] = useState<number | null>(null);
+  const [pinHigh, setPinHigh] = useState<number | null>(null);
+
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [showVisualizer, setShowVisualizer] = useState(true);
   const [copiedSummary, setCopiedSummary] = useState(false);
@@ -81,10 +116,34 @@ export default function TutorWorkspace({
     return () => clearInterval(interval);
   }, [isCompleted, runState.runId]);
 
-  function toggleScratchMarker(idx: number) {
-    setMarkedIndices((prev) =>
-      prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx]
-    );
+  function handleArrayTileClick(idx: number) {
+    if (pointerBrush === "low") {
+      setPinLow((prev) => (prev === idx ? null : idx));
+    } else if (pointerBrush === "mid") {
+      setPinMid((prev) => (prev === idx ? null : idx));
+    } else {
+      setPinHigh((prev) => (prev === idx ? null : idx));
+    }
+  }
+
+  function clearPointers() {
+    setPinLow(null);
+    setPinMid(null);
+    setPinHigh(null);
+  }
+
+  function appendPointersToDraft() {
+    const pieces: string[] = [];
+    if (pinLow !== null) pieces.push(`low = ${pinLow}`);
+    if (pinHigh !== null) pieces.push(`high = ${pinHigh}`);
+    if (pinMid !== null) {
+      pieces.push(
+        `mid = ${pinMid} (array[${pinMid}] = ${CONCEPT_CARD.practiceProblem.array[pinMid]})`
+      );
+    }
+    if (pieces.length === 0) return;
+    const snippet = pieces.join(", ");
+    setInput((prev) => (prev.trim() ? `${prev.trim()}\n${snippet}` : snippet));
   }
 
   async function submitAction(action: "SUBMIT" | "SHOW_SOLUTION") {
@@ -133,6 +192,7 @@ export default function TutorWorkspace({
           nextStep:
             data.nextStepRecommendation ||
             CONCEPT_CARD.extensions.absentTarget,
+          detectedGap: data.detectedGap || null,
           revealWorkedSolution: Boolean(data.revealWorkedSolution),
         });
         setShowVisualizer(true);
@@ -163,9 +223,10 @@ export default function TutorWorkspace({
       setSummary(null);
       setInput("");
       setFallbackActive(false);
-      setMarkedIndices([]);
+      clearPointers();
       setElapsedSeconds(0);
       setCopiedSummary(false);
+      setWorkspaceMode("tutor");
     } catch {
       setErrorMsg("Network error while resetting the run. Please try again.");
     } finally {
@@ -178,15 +239,18 @@ export default function TutorWorkspace({
     const text = [
       `Understanding Level: ${summary.label}`,
       `Turns Used: ${runState.turnCount} / 3 | Hints Used: ${runState.hintsUsed}`,
+      summary.detectedGap ? `Observed Gap: ${summary.detectedGap}` : null,
       `Assessment: ${summary.explanation}`,
       `Recommended Next Step: ${summary.nextStep}`,
-    ].join("\n");
+    ]
+      .filter(Boolean)
+      .join("\n");
     try {
       await navigator.clipboard.writeText(text);
       setCopiedSummary(true);
       setTimeout(() => setCopiedSummary(false), 2000);
     } catch {
-      // Clipboard API unavailable; ignore gracefully
+      // Clipboard API unavailable; ignore
     }
   }
 
@@ -278,14 +342,17 @@ export default function TutorWorkspace({
   };
 
   const cardSurface = darkMode
-    ? "border-white/10 bg-slate-900/75 backdrop-blur-xl shadow-xl shadow-black/30"
+    ? "border-white/10 bg-slate-900/75 backdrop-blur-xl shadow-2xl shadow-black/40"
     : "border-slate-200/90 bg-white shadow-sm ring-1 ring-slate-900/[0.02]";
+
+  const hasRangePins =
+    pinLow !== null && pinHigh !== null && pinLow <= pinHigh;
 
   return (
     <div
       className={`relative min-h-screen overflow-x-hidden transition-colors duration-300 ${
         darkMode
-          ? "bg-[#060919] text-slate-100"
+          ? "bg-[#050816] bg-dot-grid text-slate-100"
           : "bg-gradient-to-b from-slate-50 via-slate-50 to-indigo-50/40 text-slate-900"
       }`}
     >
@@ -295,9 +362,9 @@ export default function TutorWorkspace({
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 overflow-hidden"
         >
-          <div className="animate-float-slow absolute -top-28 -left-24 h-96 w-96 rounded-full bg-indigo-600/20 blur-3xl" />
-          <div className="animate-float-slow absolute top-1/3 -right-24 h-96 w-96 rounded-full bg-cyan-500/15 blur-3xl [animation-delay:4s]" />
-          <div className="absolute bottom-0 left-1/3 h-80 w-80 rounded-full bg-violet-600/15 blur-3xl" />
+          <div className="animate-float-slow absolute -top-32 -left-24 h-[420px] w-[420px] rounded-full bg-indigo-600/20 blur-3xl" />
+          <div className="animate-float-slow absolute top-1/3 -right-24 h-[420px] w-[420px] rounded-full bg-cyan-500/15 blur-3xl [animation-delay:4s]" />
+          <div className="absolute -bottom-24 left-1/3 h-96 w-96 rounded-full bg-violet-600/15 blur-3xl" />
         </div>
       )}
 
@@ -305,13 +372,13 @@ export default function TutorWorkspace({
       <header
         className={`sticky top-0 z-20 border-b backdrop-blur-xl transition-colors ${
           darkMode
-            ? "border-white/10 bg-[#080c21]/80"
+            ? "border-white/10 bg-[#070b1e]/85"
             : "border-slate-200/80 bg-white/90"
         }`}
       >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-indigo-500 to-violet-600 text-white shadow-md shadow-indigo-500/25">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/30">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
@@ -332,7 +399,7 @@ export default function TutorWorkspace({
 
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight sm:text-xl">
+                <h1 className="text-base font-bold tracking-tight sm:text-xl">
                   The AI Learning Companion
                 </h1>
                 <span
@@ -350,12 +417,63 @@ export default function TutorWorkspace({
                   darkMode ? "text-slate-400" : "text-slate-500"
                 }`}
               >
-                Socratic Binary Search Tutor · Concept-Grounded Gemini AI
+                Socratic Binary Search Tutor · Powered by Gemini AI
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Core Tutor vs Code Sandbox Mode Switcher */}
+            <div
+              className={`inline-flex rounded-xl p-1 ${
+                darkMode
+                  ? "bg-slate-950/90 ring-1 ring-white/10"
+                  : "bg-slate-100"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => setWorkspaceMode("tutor")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  workspaceMode === "tutor"
+                    ? "bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-xs"
+                    : darkMode
+                      ? "text-slate-400 hover:text-slate-200"
+                      : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                AI Tutor
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkspaceMode("sandbox")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  workspaceMode === "sandbox"
+                    ? "bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-xs"
+                    : darkMode
+                      ? "text-slate-400 hover:text-slate-200"
+                      : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                Code Sandbox
+              </button>
+            </div>
+
+            {/* Architecture Info Button */}
+            <button
+              type="button"
+              onClick={() => setShowArchitectureModal(true)}
+              aria-label="How this tutor works"
+              title="Architecture & Tutoring Rules"
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border text-xs font-bold transition ${
+                darkMode
+                  ? "border-white/15 bg-white/5 text-cyan-300 hover:bg-white/10"
+                  : "border-slate-200 bg-white text-indigo-700 hover:bg-slate-100"
+              }`}
+            >
+              ?
+            </button>
+
             {/* Theme Toggle */}
             <button
               type="button"
@@ -400,7 +518,7 @@ export default function TutorWorkspace({
               type="button"
               onClick={handleStartNewRun}
               disabled={isLoading}
-              className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-2 disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 disabled:opacity-50 sm:text-sm ${
                 darkMode
                   ? "border-white/15 bg-white/5 text-slate-100 hover:bg-white/10 focus:ring-cyan-400/40"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus:ring-indigo-600/30"
@@ -427,7 +545,7 @@ export default function TutorWorkspace({
       </header>
 
       <main className="relative z-10 mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:items-start">
-        {/* LEFT COLUMN: Practice Problem + Interactive Scratchpad + Concept Card */}
+        {/* LEFT COLUMN: Practice Problem + Interactive Pointer Workbench + Concept Card */}
         <aside className="space-y-5 lg:col-span-5">
           <section
             aria-label="Practice Problem"
@@ -457,26 +575,77 @@ export default function TutorWorkspace({
               </div>
             </div>
 
-            <div className="mt-2.5 flex items-center justify-between gap-2">
-              <p
-                className={`text-sm ${
-                  darkMode ? "text-slate-300" : "text-slate-600"
-                }`}
-              >
-                Sorted array (tap tiles to mark while tracing):
-              </p>
-              {markedIndices.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setMarkedIndices([])}
-                  className={`text-xs font-semibold transition ${
-                    darkMode
-                      ? "text-cyan-400 hover:text-cyan-300"
-                      : "text-indigo-600 hover:text-indigo-800"
+            {/* Interactive Pointer Brush Controls */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <span
+                  className={`text-[11px] font-semibold ${
+                    darkMode ? "text-slate-400" : "text-slate-500"
                   }`}
                 >
-                  Clear marks
-                </button>
+                  Pin Workbench:
+                </span>
+                {(["low", "mid", "high"] as const).map((role) => {
+                  const active = pointerBrush === role;
+                  const roleColors =
+                    role === "low"
+                      ? active
+                        ? "bg-cyan-500 text-slate-950"
+                        : "text-cyan-300"
+                      : role === "mid"
+                        ? active
+                          ? "bg-amber-400 text-slate-950"
+                          : "text-amber-300"
+                        : active
+                          ? "bg-violet-500 text-white"
+                          : "text-violet-300";
+
+                  return (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => setPointerBrush(role)}
+                      className={`rounded-lg px-2 py-0.5 text-[11px] font-bold uppercase transition ${
+                        active
+                          ? `${roleColors} shadow-xs`
+                          : darkMode
+                            ? `bg-white/5 hover:bg-white/10 ${roleColors}`
+                            : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      }`}
+                    >
+                      {role}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(pinLow !== null || pinMid !== null || pinHigh !== null) && (
+                <div className="flex items-center gap-2">
+                  {workspaceMode === "tutor" && !isCompleted && (
+                    <button
+                      type="button"
+                      onClick={appendPointersToDraft}
+                      className={`text-[11px] font-semibold transition ${
+                        darkMode
+                          ? "text-cyan-300 hover:text-cyan-200"
+                          : "text-indigo-600 hover:text-indigo-800"
+                      }`}
+                    >
+                      + Use in draft
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={clearPointers}
+                    className={`text-[11px] font-semibold ${
+                      darkMode
+                        ? "text-slate-400 hover:text-slate-200"
+                        : "text-slate-500 hover:text-slate-800"
+                    }`}
+                  >
+                    Clear
+                  </button>
+                </div>
               )}
             </div>
 
@@ -487,28 +656,42 @@ export default function TutorWorkspace({
               aria-label="Sorted array with indices"
             >
               {CONCEPT_CARD.practiceProblem.array.map((value, idx) => {
-                const isFirst = idx === 0;
-                const isLast =
-                  idx === CONCEPT_CARD.practiceProblem.array.length - 1;
-                const isMarked = markedIndices.includes(idx);
+                const isL = pinLow === idx;
+                const isM = pinMid === idx;
+                const isH = pinHigh === idx;
+                const outsideUserRange =
+                  hasRangePins && (idx < pinLow! || idx > pinHigh!);
 
                 return (
                   <button
                     key={idx}
                     type="button"
-                    onClick={() => toggleScratchMarker(idx)}
-                    aria-pressed={isMarked}
+                    onClick={() => handleArrayTileClick(idx)}
                     className={`group flex flex-col items-center rounded-xl border py-2.5 transition-all duration-200 hover:-translate-y-0.5 ${
-                      isMarked
+                      isM
                         ? darkMode
-                          ? "border-cyan-400 bg-cyan-500/20 text-white shadow-md shadow-cyan-500/20 ring-1 ring-cyan-400/50"
-                          : "border-indigo-500 bg-indigo-50 text-indigo-950 shadow-xs ring-1 ring-indigo-500/40"
-                        : darkMode
-                          ? "border-white/10 bg-slate-950/60 text-slate-100 hover:border-cyan-400/50"
-                          : "border-slate-200 bg-gradient-to-b from-white to-slate-50 text-slate-900 hover:border-indigo-300"
+                          ? "border-amber-400 bg-amber-500/20 text-amber-100 ring-1 ring-amber-400/50"
+                          : "border-amber-500 bg-amber-50 text-amber-950 ring-1 ring-amber-400/50"
+                        : isL || isH
+                          ? darkMode
+                            ? "border-cyan-400/70 bg-cyan-500/15 text-white ring-1 ring-cyan-400/35"
+                            : "border-indigo-500 bg-indigo-50 text-indigo-950"
+                          : outsideUserRange
+                            ? darkMode
+                              ? "border-white/5 bg-slate-950/30 text-slate-600 opacity-45"
+                              : "border-slate-200 bg-slate-100 text-slate-400 opacity-50"
+                            : darkMode
+                              ? "border-white/10 bg-slate-950/60 text-slate-100 hover:border-cyan-400/50"
+                              : "border-slate-200 bg-gradient-to-b from-white to-slate-50 text-slate-900 hover:border-indigo-300"
                     }`}
                   >
-                    <span className="font-mono text-sm font-bold">{value}</span>
+                    <span
+                      className={`font-mono text-sm font-bold ${
+                        outsideUserRange ? "line-through" : ""
+                      }`}
+                    >
+                      {value}
+                    </span>
                     <span
                       className={`mt-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium ${
                         darkMode
@@ -518,15 +701,23 @@ export default function TutorWorkspace({
                     >
                       idx {idx}
                     </span>
-                    {(isFirst || isLast) && (
-                      <span
-                        className={`mt-1 text-[9px] font-bold uppercase tracking-wider ${
-                          darkMode ? "text-cyan-400" : "text-indigo-600"
-                        }`}
-                      >
-                        {isFirst ? "low" : "high"}
-                      </span>
-                    )}
+                    <div className="mt-1 flex min-h-[15px] flex-wrap justify-center gap-0.5">
+                      {isL && (
+                        <span className="rounded bg-cyan-500 px-1 text-[9px] font-bold text-slate-950">
+                          L
+                        </span>
+                      )}
+                      {isM && (
+                        <span className="rounded bg-amber-400 px-1 text-[9px] font-bold text-slate-950">
+                          M
+                        </span>
+                      )}
+                      {isH && (
+                        <span className="rounded bg-violet-500 px-1 text-[9px] font-bold text-white">
+                          H
+                        </span>
+                      )}
+                    </div>
                   </button>
                 );
               })}
@@ -725,555 +916,640 @@ export default function TutorWorkspace({
           </section>
         </aside>
 
-        {/* RIGHT COLUMN: Dynamic Tutoring Workspace */}
-        <section
-          aria-label="Tutoring Session"
-          className={`flex flex-col overflow-hidden rounded-2xl border transition-colors lg:col-span-7 ${cardSurface}`}
-        >
-          {/* Live Rule Meter + Visual Turn Progress + Run Timer */}
-          <div
-            className={`border-b px-5 py-3.5 ${
-              darkMode
-                ? "border-white/10 bg-slate-950/60"
-                : "border-slate-200/80 bg-slate-50/70"
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span
-                  className={`text-xs font-bold uppercase tracking-wider ${
-                    darkMode ? "text-slate-300" : "text-slate-600"
-                  }`}
-                >
-                  Turn {runState.turnCount} / 3
-                </span>
-                <div
-                  className="flex items-center gap-1.5"
-                  aria-label={`Turn ${runState.turnCount} of 3`}
-                >
-                  {[1, 2, 3].map((stepNum) => {
-                    const done = runState.turnCount >= stepNum;
-                    const current =
-                      !isCompleted && runState.turnCount + 1 === stepNum;
-                    return (
-                      <span
-                        key={stepNum}
-                        className={`h-2.5 w-8 rounded-full transition-all duration-300 ${
-                          done
-                            ? "bg-gradient-to-r from-cyan-400 to-indigo-500 shadow-xs shadow-cyan-500/40"
-                            : current
-                              ? darkMode
-                                ? "bg-cyan-500/25 ring-1 ring-cyan-400/60"
-                                : "bg-indigo-200 ring-2 ring-indigo-500/30"
-                              : darkMode
-                                ? "bg-white/10"
-                                : "bg-slate-200"
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                <span
-                  className={`rounded-lg px-2.5 py-1 font-mono ${
-                    darkMode
-                      ? "bg-white/5 text-slate-300 ring-1 ring-white/10"
-                      : "bg-white text-slate-700 ring-1 ring-slate-200"
-                  }`}
-                >
-                  {formatElapsed(elapsedSeconds)}
-                </span>
-                <span
-                  className={`rounded-lg px-2.5 py-1 ${
-                    darkMode
-                      ? "bg-white/5 text-slate-200 ring-1 ring-white/10"
-                      : "bg-white text-slate-700 ring-1 ring-slate-200"
-                  }`}
-                >
-                  Hints: {runState.hintsUsed} / {maxAllowedHints}
-                </span>
-                <span
-                  className={`rounded-lg px-2.5 py-1 ${
-                    darkMode
-                      ? "bg-white/5 text-slate-200 ring-1 ring-white/10"
-                      : "bg-white text-slate-700 ring-1 ring-slate-200"
-                  }`}
-                >
-                  Clarification: {runState.clarificationUsed ? 1 : 0} / 1
-                </span>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
-                    isCompleted
-                      ? darkMode
-                        ? "bg-white/10 text-slate-300"
-                        : "bg-slate-200/80 text-slate-700"
-                      : darkMode
-                        ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30"
-                        : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20"
-                  }`}
-                >
-                  {!isCompleted && (
-                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  )}
-                  {isCompleted ? "Completed" : "Active"}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {fallbackActive && (
-            <div
-              role="status"
-              className={`border-b px-5 py-2.5 text-xs font-medium ${
-                darkMode
-                  ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
-                  : "border-amber-200 bg-amber-50/90 text-amber-900"
-              }`}
+        {/* RIGHT COLUMN: AI Tutor OR Code Sandbox Stretch */}
+        <div className="lg:col-span-7">
+          {workspaceMode === "sandbox" ? (
+            <CodeSandboxStretch dark={darkMode} />
+          ) : (
+            <section
+              aria-label="Tutoring Session"
+              className={`flex flex-col overflow-hidden rounded-2xl border transition-colors ${cardSurface}`}
             >
-              Fallback Tutor Active: The primary AI provider was temporarily
-              unavailable or unconfigured, so a Concept-Card-grounded fallback
-              handled a response.
-            </div>
-          )}
-
-          {/* Conversation Feed */}
-          <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6 max-h-[580px] min-h-[340px]">
-            {/* Initial Tutor Greeting */}
-            <div className="flex items-start gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-indigo-600 text-xs font-bold text-white shadow-sm">
-                AI
-              </div>
+              {/* Live Rule Meter + Visual Turn Progress + Run Timer */}
               <div
-                className={`max-w-[90%] rounded-2xl rounded-tl-sm border px-4 py-3.5 text-sm leading-relaxed ${
+                className={`border-b px-5 py-3.5 ${
                   darkMode
-                    ? "border-white/10 bg-slate-950/60 text-slate-200"
-                    : "border-slate-200/80 bg-slate-50/80 text-slate-700"
+                    ? "border-white/10 bg-slate-950/60"
+                    : "border-slate-200/80 bg-slate-50/70"
                 }`}
               >
-                <p
-                  className={`text-xs font-bold ${
-                    darkMode ? "text-cyan-300" : "text-slate-900"
-                  }`}
-                >
-                  AI Tutor
-                </p>
-                <p className="mt-1">
-                  Walk me through how Binary Search finds target{" "}
-                  <strong>31</strong> in{" "}
-                  <code
-                    className={`rounded px-1.5 py-0.5 font-mono text-xs ${
-                      darkMode
-                        ? "bg-white/10 text-cyan-200"
-                        : "bg-slate-200/70 text-slate-800"
-                    }`}
-                  >
-                    [3, 8, 12, 17, 23, 31, 38, 42, 56]
-                  </code>
-                  . Include initial boundaries, each{" "}
-                  <code
-                    className={`rounded px-1.5 py-0.5 font-mono text-xs ${
-                      darkMode
-                        ? "bg-white/10 text-cyan-200"
-                        : "bg-slate-200/70 text-slate-800"
-                    }`}
-                  >
-                    mid
-                  </code>{" "}
-                  index &amp; element, boundary updates, final index, and number
-                  of middle elements inspected.
-                </p>
-              </div>
-            </div>
-
-            {runState.history.map((entry, index) => {
-              const isLearner = entry.role === "learner";
-              return (
-                <div
-                  key={index}
-                  className={`animate-fade-slide-up flex items-start gap-3 ${
-                    isLearner ? "flex-row-reverse" : ""
-                  }`}
-                >
-                  <div
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                      isLearner
-                        ? "bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"
-                        : "bg-gradient-to-br from-cyan-400 to-indigo-600 text-white shadow-sm"
-                    }`}
-                  >
-                    {isLearner ? "You" : "AI"}
-                  </div>
-
-                  <div
-                    className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
-                      isLearner
-                        ? "rounded-tr-sm bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-900/20"
-                        : darkMode
-                          ? "rounded-tl-sm border border-white/10 bg-slate-950/70 text-slate-100"
-                          : "rounded-tl-sm border border-slate-200/80 bg-white text-slate-800 shadow-2xs"
-                    }`}
-                  >
-                    <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                      <span
-                        className={`text-xs font-bold ${
-                          isLearner
-                            ? "text-indigo-100"
-                            : darkMode
-                              ? "text-cyan-300"
-                              : "text-slate-900"
-                        }`}
-                      >
-                        {isLearner ? "Your Attempt" : "AI Tutor"}
-                      </span>
-                      {!isLearner && entry.tag && (
-                        <span
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${tagStyle(
-                            entry.tag
-                          )}`}
-                        >
-                          {entry.tag}
-                        </span>
-                      )}
-                      {!isLearner && entry.isFallback && (
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                            darkMode
-                              ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/30"
-                              : "bg-amber-100 text-amber-900 ring-1 ring-amber-600/20"
-                          }`}
-                        >
-                          Fallback Mode
-                        </span>
-                      )}
-                    </div>
-                    <p>{entry.text}</p>
-                  </div>
-                </div>
-              );
-            })}
-
-            {isLoading && (
-              <div className="flex items-start gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-indigo-600 text-xs font-bold text-white">
-                  AI
-                </div>
-                <div
-                  className={`inline-flex items-center gap-2.5 rounded-2xl rounded-tl-sm border px-4 py-3 text-sm ${
-                    darkMode
-                      ? "border-cyan-500/25 bg-slate-950/70 text-cyan-200"
-                      : "border-slate-200 bg-slate-50 text-slate-600"
-                  }`}
-                >
-                  <span className="h-2 w-2 rounded-full bg-cyan-400 animate-ping" />
-                  <span>
-                    Evaluating your reasoning against the Concept Card...
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* End-of-Run Understanding Summary + Post-Run Visual Playback */}
-            {isCompleted && summary && (
-              <div
-                aria-label="Understanding Summary"
-                className={`animate-fade-slide-up rounded-2xl border p-5 space-y-4 ${
-                  labelStyle(summary.label).banner
-                }`}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p
-                      className={`text-[11px] font-bold uppercase tracking-wider ${
-                        darkMode ? "text-slate-400" : "text-slate-500"
-                      }`}
-                    >
-                      Run Complete · {formatElapsed(elapsedSeconds)}
-                    </p>
-                    <h3 className="text-lg font-bold">Understanding Summary</h3>
-                    <p
-                      className={`text-xs ${
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`text-xs font-bold uppercase tracking-wider ${
                         darkMode ? "text-slate-300" : "text-slate-600"
                       }`}
                     >
-                      {labelStyle(summary.label).subtitle}
-                    </p>
+                      Turn {runState.turnCount} / 3
+                    </span>
+                    <div
+                      className="flex items-center gap-1.5"
+                      aria-label={`Turn ${runState.turnCount} of 3`}
+                    >
+                      {[1, 2, 3].map((stepNum) => {
+                        const done = runState.turnCount >= stepNum;
+                        const current =
+                          !isCompleted && runState.turnCount + 1 === stepNum;
+                        return (
+                          <span
+                            key={stepNum}
+                            className={`h-2.5 w-8 rounded-full transition-all duration-300 ${
+                              done
+                                ? "bg-gradient-to-r from-cyan-400 to-indigo-500 shadow-xs shadow-cyan-500/40"
+                                : current
+                                  ? darkMode
+                                    ? "bg-cyan-500/25 ring-1 ring-cyan-400/60"
+                                    : "bg-indigo-200 ring-2 ring-indigo-500/30"
+                                  : darkMode
+                                    ? "bg-white/10"
+                                    : "bg-slate-200"
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                     <span
-                      className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
-                        labelStyle(summary.label).badge
-                      }`}
-                    >
-                      {summary.label}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleCopySummary()}
-                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                      className={`rounded-lg px-2.5 py-1 font-mono ${
                         darkMode
-                          ? "border-white/15 bg-white/5 text-slate-200 hover:bg-white/10"
-                          : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          ? "bg-white/5 text-slate-300 ring-1 ring-white/10"
+                          : "bg-white text-slate-700 ring-1 ring-slate-200"
                       }`}
                     >
-                      {copiedSummary ? "Copied!" : "Copy Summary"}
-                    </button>
+                      {formatElapsed(elapsedSeconds)}
+                    </span>
+                    <span
+                      className={`rounded-lg px-2.5 py-1 ${
+                        darkMode
+                          ? "bg-white/5 text-slate-200 ring-1 ring-white/10"
+                          : "bg-white text-slate-700 ring-1 ring-slate-200"
+                      }`}
+                    >
+                      Hints: {runState.hintsUsed} / {maxAllowedHints}
+                    </span>
+                    <span
+                      className={`rounded-lg px-2.5 py-1 ${
+                        darkMode
+                          ? "bg-white/5 text-slate-200 ring-1 ring-white/10"
+                          : "bg-white text-slate-700 ring-1 ring-slate-200"
+                      }`}
+                    >
+                      Clarification: {runState.clarificationUsed ? 1 : 0} / 1
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold ${
+                        isCompleted
+                          ? darkMode
+                            ? "bg-white/10 text-slate-300"
+                            : "bg-slate-200/80 text-slate-700"
+                          : darkMode
+                            ? "bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-400/30"
+                            : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20"
+                      }`}
+                    >
+                      {!isCompleted && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                      )}
+                      {isCompleted ? "Completed" : "Active"}
+                    </span>
                   </div>
                 </div>
+              </div>
 
-                <p
-                  className={`text-sm leading-relaxed ${
-                    darkMode ? "text-slate-200" : "text-slate-700"
+              {fallbackActive && (
+                <div
+                  role="status"
+                  className={`border-b px-5 py-2.5 text-xs font-medium ${
+                    darkMode
+                      ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
+                      : "border-amber-200 bg-amber-50/90 text-amber-900"
                   }`}
                 >
-                  {summary.explanation}
-                </p>
-
-                {/* Post-Run Interactive Visual Playback (No Spoilers During Active Turns) */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={`text-xs font-bold uppercase tracking-wider ${
-                        darkMode ? "text-cyan-300" : "text-indigo-700"
-                      }`}
-                    >
-                      Visual Step-by-Step Replay
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowVisualizer((v) => !v)}
-                      className={`text-xs font-semibold ${
-                        darkMode
-                          ? "text-slate-300 hover:text-white"
-                          : "text-slate-600 hover:text-slate-900"
-                      }`}
-                    >
-                      {showVisualizer ? "Hide visualizer" : "Show visualizer"}
-                    </button>
-                  </div>
-                  {showVisualizer && (
-                    <BinarySearchVisualizer dark={darkMode} />
-                  )}
+                  Fallback Tutor Active: The primary AI provider was temporarily
+                  unavailable or unconfigured, so a Concept-Card-grounded
+                  fallback handled a response.
                 </div>
+              )}
 
-                {summary.revealWorkedSolution && (
+              {/* Conversation Feed */}
+              <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6 max-h-[580px] min-h-[340px]">
+                {/* Initial Tutor Greeting */}
+                <div className="flex items-start gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-indigo-600 text-xs font-bold text-white shadow-sm">
+                    AI
+                  </div>
                   <div
-                    className={`overflow-x-auto rounded-xl border p-4 ${
+                    className={`max-w-[90%] rounded-2xl rounded-tl-sm border px-4 py-3.5 text-sm leading-relaxed ${
                       darkMode
-                        ? "border-white/10 bg-slate-950/75"
-                        : "border-slate-200 bg-white"
+                        ? "border-white/10 bg-slate-950/60 text-slate-200"
+                        : "border-slate-200/80 bg-slate-50/80 text-slate-700"
                     }`}
                   >
                     <p
-                      className={`mb-2.5 text-xs font-bold uppercase tracking-wider ${
-                        darkMode ? "text-slate-400" : "text-slate-600"
+                      className={`text-xs font-bold ${
+                        darkMode ? "text-cyan-300" : "text-slate-900"
                       }`}
                     >
-                      Reference Trace Table
+                      AI Tutor
                     </p>
-                    <table className="w-full text-left text-xs">
-                      <thead>
-                        <tr
-                          className={`border-b ${
-                            darkMode
-                              ? "border-white/10 text-slate-400"
-                              : "border-slate-200 text-slate-500"
-                          }`}
-                        >
-                          <th className="py-2 pr-3 font-semibold">Iter</th>
-                          <th className="py-2 pr-3 font-semibold">Low</th>
-                          <th className="py-2 pr-3 font-semibold">High</th>
-                          <th className="py-2 pr-3 font-semibold">Mid</th>
-                          <th className="py-2 pr-3 font-semibold">
-                            Array[Mid]
-                          </th>
-                          <th className="py-2 font-semibold">Decision</th>
-                        </tr>
-                      </thead>
-                      <tbody
-                        className={`divide-y ${
-                          darkMode ? "divide-white/5" : "divide-slate-100"
+                    <p className="mt-1">
+                      Walk me through how Binary Search finds target{" "}
+                      <strong>31</strong> in{" "}
+                      {renderFormattedText(
+                        "`[3, 8, 12, 17, 23, 31, 38, 42, 56]`",
+                        darkMode
+                      )}
+                      . Include initial boundaries, each{" "}
+                      {renderFormattedText("`mid`", darkMode)} index &amp;
+                      element, boundary updates, final index, and number of
+                      middle elements inspected.
+                    </p>
+                  </div>
+                </div>
+
+                {runState.history.map((entry, index) => {
+                  const isLearner = entry.role === "learner";
+                  return (
+                    <div
+                      key={index}
+                      className={`animate-fade-slide-up flex items-start gap-3 ${
+                        isLearner ? "flex-row-reverse" : ""
+                      }`}
+                    >
+                      <div
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                          isLearner
+                            ? "bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"
+                            : "bg-gradient-to-br from-cyan-400 to-indigo-600 text-white shadow-sm"
                         }`}
                       >
-                        {CONCEPT_CARD.referenceTrace.map((row) => (
-                          <tr key={row.iteration}>
-                            <td className="py-2 pr-3 font-mono font-semibold">
-                              {row.iteration}
-                            </td>
-                            <td className="py-2 pr-3 font-mono">{row.low}</td>
-                            <td className="py-2 pr-3 font-mono">{row.high}</td>
-                            <td
-                              className={`py-2 pr-3 font-mono font-semibold ${
-                                darkMode ? "text-cyan-300" : "text-indigo-700"
+                        {isLearner ? "You" : "AI"}
+                      </div>
+
+                      <div
+                        className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${
+                          isLearner
+                            ? "rounded-tr-sm bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-900/20"
+                            : darkMode
+                              ? "rounded-tl-sm border border-white/10 bg-slate-950/70 text-slate-100"
+                              : "rounded-tl-sm border border-slate-200/80 bg-white text-slate-800 shadow-2xs"
+                        }`}
+                      >
+                        <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                          <span
+                            className={`text-xs font-bold ${
+                              isLearner
+                                ? "text-indigo-100"
+                                : darkMode
+                                  ? "text-cyan-300"
+                                  : "text-slate-900"
+                            }`}
+                          >
+                            {isLearner ? "Your Attempt" : "AI Tutor"}
+                          </span>
+                          {!isLearner && entry.tag && (
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${tagStyle(
+                                entry.tag
+                              )}`}
+                            >
+                              {entry.tag}
+                            </span>
+                          )}
+                          {!isLearner && entry.isFallback && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                darkMode
+                                  ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/30"
+                                  : "bg-amber-100 text-amber-900 ring-1 ring-amber-600/20"
                               }`}
                             >
-                              {row.mid}
-                            </td>
-                            <td className="py-2 pr-3 font-mono">
-                              {row.arrayMid}
-                            </td>
-                            <td className="py-2">{row.decision}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                              Fallback Mode
+                            </span>
+                          )}
+                        </div>
+                        <p>
+                          {isLearner
+                            ? entry.text
+                            : renderFormattedText(entry.text, darkMode)}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {isLoading && (
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-indigo-600 text-xs font-bold text-white">
+                      AI
+                    </div>
                     <div
-                      className={`mt-3 flex flex-wrap gap-3 border-t pt-2.5 text-xs font-semibold ${
+                      className={`inline-flex items-center gap-2.5 rounded-2xl rounded-tl-sm border px-4 py-3 text-sm ${
                         darkMode
-                          ? "border-white/10 text-slate-300"
-                          : "border-slate-100 text-slate-700"
+                          ? "border-cyan-500/25 bg-slate-950/70 text-cyan-200"
+                          : "border-slate-200 bg-slate-50 text-slate-600"
                       }`}
                     >
-                      <span>Target: 31</span>
-                      <span>·</span>
-                      <span>Found at index: 5</span>
-                      <span>·</span>
-                      <span>Middle elements inspected: 3</span>
+                      <span className="h-2 w-2 rounded-full bg-cyan-400 animate-ping" />
+                      <span>
+                        Evaluating your reasoning against the Concept Card...
+                      </span>
                     </div>
                   </div>
                 )}
 
-                <div
-                  className={`rounded-xl border p-4 ${
-                    darkMode
-                      ? "border-indigo-400/25 bg-indigo-500/10"
-                      : "border-indigo-200/80 bg-indigo-50/80"
-                  }`}
-                >
-                  <p
-                    className={`text-xs font-bold uppercase tracking-wider ${
-                      darkMode ? "text-indigo-300" : "text-indigo-800"
+                {/* End-of-Run Understanding Summary + Post-Run Visual Playback */}
+                {isCompleted && summary && (
+                  <div
+                    aria-label="Understanding Summary"
+                    className={`animate-fade-slide-up rounded-2xl border p-5 space-y-4 ${
+                      labelStyle(summary.label).banner
                     }`}
                   >
-                    Recommended Next Step
-                  </p>
-                  <p
-                    className={`mt-1 text-sm leading-relaxed ${
-                      darkMode ? "text-slate-100" : "text-indigo-950"
-                    }`}
-                  >
-                    {summary.nextStep}
-                  </p>
-                </div>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p
+                          className={`text-[11px] font-bold uppercase tracking-wider ${
+                            darkMode ? "text-slate-400" : "text-slate-500"
+                          }`}
+                        >
+                          Run Complete · {formatElapsed(elapsedSeconds)}
+                        </p>
+                        <h3 className="text-lg font-bold">
+                          Understanding Summary
+                        </h3>
+                        <p
+                          className={`text-xs ${
+                            darkMode ? "text-slate-300" : "text-slate-600"
+                          }`}
+                        >
+                          {labelStyle(summary.label).subtitle}
+                        </p>
+                      </div>
 
-                <button
-                  type="button"
-                  onClick={handleStartNewRun}
-                  disabled={isLoading}
-                  className="w-full rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:opacity-50"
-                >
-                  Start New Run
-                </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`rounded-full px-3.5 py-1.5 text-xs font-bold ${
+                            labelStyle(summary.label).badge
+                          }`}
+                        >
+                          {summary.label}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopySummary()}
+                          className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                            darkMode
+                              ? "border-white/15 bg-white/5 text-slate-200 hover:bg-white/10"
+                              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                          }`}
+                        >
+                          {copiedSummary ? "Copied!" : "Copy Summary"}
+                        </button>
+                      </div>
+                    </div>
+
+                    <p
+                      className={`text-sm leading-relaxed ${
+                        darkMode ? "text-slate-200" : "text-slate-700"
+                      }`}
+                    >
+                      {summary.explanation}
+                    </p>
+
+                    {summary.detectedGap && (
+                      <div
+                        className={`rounded-xl border px-3.5 py-2.5 text-xs ${
+                          darkMode
+                            ? "border-amber-400/25 bg-amber-500/10 text-amber-200"
+                            : "border-amber-200 bg-amber-50 text-amber-900"
+                        }`}
+                      >
+                        <strong className="font-bold">Observed Gap: </strong>
+                        {summary.detectedGap}
+                      </div>
+                    )}
+
+                    {/* Post-Run Interactive Visual Playback */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span
+                          className={`text-xs font-bold uppercase tracking-wider ${
+                            darkMode ? "text-cyan-300" : "text-indigo-700"
+                          }`}
+                        >
+                          Visual Step-by-Step Replay
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowVisualizer((v) => !v)}
+                          className={`text-xs font-semibold ${
+                            darkMode
+                              ? "text-slate-300 hover:text-white"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          {showVisualizer
+                            ? "Hide visualizer"
+                            : "Show visualizer"}
+                        </button>
+                      </div>
+                      {showVisualizer && (
+                        <BinarySearchVisualizer dark={darkMode} />
+                      )}
+                    </div>
+
+                    {summary.revealWorkedSolution && (
+                      <div
+                        className={`overflow-x-auto rounded-xl border p-4 ${
+                          darkMode
+                            ? "border-white/10 bg-slate-950/75"
+                            : "border-slate-200 bg-white"
+                        }`}
+                      >
+                        <p
+                          className={`mb-2.5 text-xs font-bold uppercase tracking-wider ${
+                            darkMode ? "text-slate-400" : "text-slate-600"
+                          }`}
+                        >
+                          Reference Trace Table
+                        </p>
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr
+                              className={`border-b ${
+                                darkMode
+                                  ? "border-white/10 text-slate-400"
+                                  : "border-slate-200 text-slate-500"
+                              }`}
+                            >
+                              <th className="py-2 pr-3 font-semibold">Iter</th>
+                              <th className="py-2 pr-3 font-semibold">Low</th>
+                              <th className="py-2 pr-3 font-semibold">High</th>
+                              <th className="py-2 pr-3 font-semibold">Mid</th>
+                              <th className="py-2 pr-3 font-semibold">
+                                Array[Mid]
+                              </th>
+                              <th className="py-2 font-semibold">Decision</th>
+                            </tr>
+                          </thead>
+                          <tbody
+                            className={`divide-y ${
+                              darkMode ? "divide-white/5" : "divide-slate-100"
+                            }`}
+                          >
+                            {CONCEPT_CARD.referenceTrace.map((row) => (
+                              <tr key={row.iteration}>
+                                <td className="py-2 pr-3 font-mono font-semibold">
+                                  {row.iteration}
+                                </td>
+                                <td className="py-2 pr-3 font-mono">
+                                  {row.low}
+                                </td>
+                                <td className="py-2 pr-3 font-mono">
+                                  {row.high}
+                                </td>
+                                <td
+                                  className={`py-2 pr-3 font-mono font-semibold ${
+                                    darkMode
+                                      ? "text-cyan-300"
+                                      : "text-indigo-700"
+                                  }`}
+                                >
+                                  {row.mid}
+                                </td>
+                                <td className="py-2 pr-3 font-mono">
+                                  {row.arrayMid}
+                                </td>
+                                <td className="py-2">{row.decision}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        <div
+                          className={`mt-3 flex flex-wrap gap-3 border-t pt-2.5 text-xs font-semibold ${
+                            darkMode
+                              ? "border-white/10 text-slate-300"
+                              : "border-slate-100 text-slate-700"
+                          }`}
+                        >
+                          <span>Target: 31</span>
+                          <span>·</span>
+                          <span>Found at index: 5</span>
+                          <span>·</span>
+                          <span>Middle elements inspected: 3</span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div
+                      className={`rounded-xl border p-4 ${
+                        darkMode
+                          ? "border-indigo-400/25 bg-indigo-500/10"
+                          : "border-indigo-200/80 bg-indigo-50/80"
+                      }`}
+                    >
+                      <p
+                        className={`text-xs font-bold uppercase tracking-wider ${
+                          darkMode ? "text-indigo-300" : "text-indigo-800"
+                        }`}
+                      >
+                        Recommended Next Step
+                      </p>
+                      <p
+                        className={`mt-1 text-sm leading-relaxed ${
+                          darkMode ? "text-slate-100" : "text-indigo-950"
+                        }`}
+                      >
+                        {summary.nextStep}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleStartNewRun}
+                      disabled={isLoading}
+                      className="w-full rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:opacity-50"
+                    >
+                      Start New Run
+                    </button>
+                  </div>
+                )}
+
+                <div ref={feedEndRef} />
               </div>
-            )}
 
-            <div ref={feedEndRef} />
-          </div>
+              {/* Input Composer */}
+              <div
+                className={`border-t p-4 sm:p-5 ${
+                  darkMode
+                    ? "border-white/10 bg-slate-950/60"
+                    : "border-slate-200/80 bg-slate-50/70"
+                }`}
+              >
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className={`mb-3 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
+                      darkMode
+                        ? "border-rose-500/30 bg-rose-500/10 text-rose-200"
+                        : "border-rose-200 bg-rose-50 text-rose-800"
+                    }`}
+                  >
+                    {errorMsg}
+                  </div>
+                )}
 
-          {/* Input Composer */}
+                {!isCompleted && (
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span
+                      className={`text-xs ${
+                        darkMode ? "text-slate-400" : "text-slate-500"
+                      }`}
+                    >
+                      Explain each step, or start with a blank outline:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setInput(TRACE_TEMPLATE)}
+                      disabled={isLoading || isCompleted}
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
+                        darkMode
+                          ? "border-white/10 bg-white/5 text-cyan-300 hover:bg-white/10"
+                          : "border-slate-200 bg-white text-indigo-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      Insert Trace Template
+                    </button>
+                  </div>
+                )}
+
+                <label htmlFor="learner-attempt" className="sr-only">
+                  Your Binary Search explanation
+                </label>
+                <textarea
+                  id="learner-attempt"
+                  rows={3}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  disabled={isLoading || isCompleted}
+                  placeholder={
+                    isCompleted
+                      ? "This run has finished. Click Start New Run to begin a fresh attempt."
+                      : "Write your step-by-step Binary Search trace here (Cmd/Ctrl + Enter to submit)..."
+                  }
+                  className={`w-full resize-none rounded-xl border px-4 py-3 text-sm transition focus:outline-none focus:ring-2 disabled:opacity-60 ${
+                    darkMode
+                      ? "border-white/15 bg-slate-900/90 text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:ring-cyan-400/20"
+                      : "border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-indigo-500/20"
+                  }`}
+                />
+
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => void submitAction("SHOW_SOLUTION")}
+                    disabled={isLoading || isCompleted}
+                    className={`rounded-xl border px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-2 disabled:opacity-50 ${
+                      darkMode
+                        ? "border-white/15 bg-white/5 text-slate-200 hover:bg-white/10 focus:ring-cyan-400/20"
+                        : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus:ring-indigo-600/20"
+                    }`}
+                  >
+                    Show Solution
+                  </button>
+
+                  <div className="flex items-center gap-3">
+                    <span
+                      className={`hidden text-xs sm:inline ${
+                        darkMode ? "text-slate-500" : "text-slate-400"
+                      }`}
+                    >
+                      ⌘ / Ctrl + Enter
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void submitAction("SUBMIT")}
+                      disabled={isLoading || isCompleted}
+                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:opacity-50"
+                    >
+                      {isLoading ? "Evaluating..." : "Submit Attempt"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
+      </main>
+
+      {/* Architecture & Rules Modal */}
+      {showArchitectureModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Tutor Architecture and Rules"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+        >
           <div
-            className={`border-t p-4 sm:p-5 ${
+            className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl space-y-4 ${
               darkMode
-                ? "border-white/10 bg-slate-950/60"
-                : "border-slate-200/80 bg-slate-50/70"
+                ? "border-white/15 bg-slate-900 text-slate-100"
+                : "border-slate-200 bg-white text-slate-900"
             }`}
           >
-            {errorMsg && (
-              <div
-                role="alert"
-                className={`mb-3 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
-                  darkMode
-                    ? "border-rose-500/30 bg-rose-500/10 text-rose-200"
-                    : "border-rose-200 bg-rose-50 text-rose-800"
-                }`}
-              >
-                {errorMsg}
-              </div>
-            )}
-
-            {!isCompleted && (
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <span
-                  className={`text-xs ${
-                    darkMode ? "text-slate-400" : "text-slate-500"
-                  }`}
-                >
-                  Explain all iterations clearly, or use a blank trace template:
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setInput(TRACE_TEMPLATE)}
-                  disabled={isLoading || isCompleted}
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
-                    darkMode
-                      ? "border-white/10 bg-white/5 text-cyan-300 hover:bg-white/10"
-                      : "border-slate-200 bg-white text-indigo-700 hover:bg-slate-100"
-                  }`}
-                >
-                  Insert Trace Template
-                </button>
-              </div>
-            )}
-
-            <label htmlFor="learner-attempt" className="sr-only">
-              Your Binary Search explanation
-            </label>
-            <textarea
-              id="learner-attempt"
-              rows={3}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              disabled={isLoading || isCompleted}
-              placeholder={
-                isCompleted
-                  ? "This run has finished. Click Start New Run to begin a fresh attempt."
-                  : "Write your step-by-step Binary Search trace here (Cmd/Ctrl + Enter to submit)..."
-              }
-              className={`w-full resize-none rounded-xl border px-4 py-3 text-sm transition focus:outline-none focus:ring-2 disabled:opacity-60 ${
-                darkMode
-                  ? "border-white/15 bg-slate-900/90 text-slate-100 placeholder:text-slate-500 focus:border-cyan-400 focus:ring-cyan-400/20"
-                  : "border-slate-200 bg-white text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-indigo-500/20"
-              }`}
-            />
-
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">
+                AI Evaluates, Code Governs
+              </h2>
               <button
                 type="button"
-                onClick={() => void submitAction("SHOW_SOLUTION")}
-                disabled={isLoading || isCompleted}
-                className={`rounded-xl border px-4 py-2 text-sm font-semibold transition focus:outline-none focus:ring-2 disabled:opacity-50 ${
-                  darkMode
-                    ? "border-white/15 bg-white/5 text-slate-200 hover:bg-white/10 focus:ring-cyan-400/20"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus:ring-indigo-600/20"
-                }`}
+                onClick={() => setShowArchitectureModal(false)}
+                className="rounded-lg px-2.5 py-1 text-sm font-semibold opacity-70 hover:opacity-100"
               >
-                Show Solution
+                Close
               </button>
-
-              <div className="flex items-center gap-3">
-                <span
-                  className={`hidden text-xs sm:inline ${
-                    darkMode ? "text-slate-500" : "text-slate-400"
-                  }`}
-                >
-                  ⌘ / Ctrl + Enter
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void submitAction("SUBMIT")}
-                  disabled={isLoading || isCompleted}
-                  className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:opacity-50"
-                >
-                  {isLoading ? "Evaluating..." : "Submit Attempt"}
-                </button>
-              </div>
             </div>
+
+            <div className="space-y-3 text-sm leading-relaxed opacity-90">
+              <p>
+                <strong>1. Strict State Machine:</strong> Maximum 3 learner
+                turns, 2 progressive hints, and 1 neutral Turn-1 clarifying
+                question (which caps total hints to 1). All limits are enforced
+                server-side using HMAC-SHA256 signed state tokens.
+              </p>
+              <p>
+                <strong>2. Concept-Grounded Gemini AI:</strong> Evaluates
+                reasoning via Zod-validated JSON Structured Outputs strictly
+                against the Binary Search Concept Card, with anti-spoiler and
+                prompt-injection defenses.
+              </p>
+              <p>
+                <strong>3. Understanding Labels:</strong>{" "}
+                <em>Demonstrated Understanding</em> (0 hints, clarifications do
+                not penalize), <em>Developing</em> (solved with hints), or{" "}
+                <em>Getting Started</em> (revealed worked solution).
+              </p>
+              <p>
+                <strong>4. Stretch Aids:</strong> Post-run step-by-step visual
+                replay and an isolated browser Web Worker Code Sandbox (500ms
+                watchdog, zero server execution).
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowArchitectureModal(false)}
+              className="w-full rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 px-4 py-2 text-sm font-semibold text-white"
+            >
+              Got it
+            </button>
           </div>
-        </section>
-      </main>
+        </div>
+      )}
     </div>
   );
 }
