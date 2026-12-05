@@ -5,7 +5,7 @@ import {
   sanitizeTutorEvaluation,
 } from "./aiTutor";
 import { createInitialRunState } from "./sessionToken";
-import { applyEvaluation } from "./stateMachine";
+import { applyEvaluation, runPreChecks } from "./stateMachine";
 
 describe("aiTutor fallback & anti-spoiler guards", () => {
   const originalKey = process.env.GEMINI_API_KEY;
@@ -77,5 +77,21 @@ describe("aiTutor fallback & anti-spoiler guards", () => {
     });
     expect(leakyHint1.tutorMessage).not.toContain("index 5");
     expect(leakyHint1.tutorMessage).not.toContain("mid = 6");
+  });
+
+  it("evaluates additional problem sets (left-9 and absent-20) accurately", () => {
+    const sLeft = createInitialRunState("left-9");
+    const leftCorrect =
+      "low = 0, high = 8. Iteration 1: mid = 4, array[4] = 25, 9 < 25 so high = 3. Iteration 2: mid = 1, array[1] = 9, found at index 1 after 2 middle elements inspected.";
+    const evalLeft = runRuleBasedFallback(sLeft, leftCorrect);
+    expect(evalLeft.classification).toBe("CORRECT");
+
+    const sAbsent = createInitialRunState("absent-20");
+    const pre = runPreChecks(sAbsent, "", "SHOW_SOLUTION");
+    expect(pre.handled).toBe(true);
+    if (pre.handled) {
+      expect(pre.outcome.workedSolutionText).toContain("Target = 20");
+      expect(pre.outcome.workedSolutionText).toContain("not present");
+    }
   });
 });

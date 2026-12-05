@@ -1,4 +1,9 @@
-import { CONCEPT_CARD, WORKED_SOLUTION_TEXT } from "./conceptCard";
+import {
+  CONCEPT_CARD,
+  formatWorkedSolution,
+  getProblemSet,
+  type ProblemSet,
+} from "./conceptCard";
 import type {
   CheckpointId,
   RunState,
@@ -84,6 +89,9 @@ export function runPreChecks(
   rawInput: string,
   action: "SUBMIT" | "SHOW_SOLUTION" = "SUBMIT"
 ): PreCheckResult {
+  const ps = getProblemSet(state.problemId);
+  const workedSolution = formatWorkedSolution(ps);
+
   if (state.status === "COMPLETED" || state.turnCount >= MAX_TURNS) {
     return {
       handled: true,
@@ -94,7 +102,7 @@ export function runPreChecks(
         tutorTag: "Summary",
         revealWorkedSolution: state.label === "Getting Started",
         workedSolutionText:
-          state.label === "Getting Started" ? WORKED_SOLUTION_TEXT : null,
+          state.label === "Getting Started" ? workedSolution : null,
         understandingLabel: state.label,
         summaryExplanation: null,
         nextStepRecommendation: null,
@@ -114,8 +122,8 @@ export function runPreChecks(
         : trimmed;
     const summaryExplanation =
       "Assigned Getting Started because the worked solution was requested before completing the trace independently.";
-    const nextStep = CONCEPT_CARD.extensions.firstMiddleCheck;
-    const reply = `Here is the worked solution for finding target ${CONCEPT_CARD.practiceProblem.target}.\n\n${WORKED_SOLUTION_TEXT}`;
+    const nextStep = ps.nextChallengeHint;
+    const reply = `Here is the worked solution for finding target ${ps.target}.\n\n${workedSolution}`;
 
     const nextState: RunState = {
       ...state,
@@ -139,7 +147,7 @@ export function runPreChecks(
         tutorReply: reply,
         tutorTag: "Worked Solution",
         revealWorkedSolution: true,
-        workedSolutionText: WORKED_SOLUTION_TEXT,
+        workedSolutionText: workedSolution,
         understandingLabel: "Getting Started",
         summaryExplanation,
         nextStepRecommendation: nextStep,
@@ -153,8 +161,8 @@ export function runPreChecks(
     if (nextTurn >= MAX_TURNS) {
       const summaryExplanation =
         "Assigned Getting Started because no valid Binary Search trace was provided within the 3 learner turns, so the worked solution was revealed.";
-      const nextStep = CONCEPT_CARD.extensions.firstMiddleCheck;
-      const reply = `Turn 3 of 3 received an empty submission. Here is the worked solution:\n\n${WORKED_SOLUTION_TEXT}`;
+      const nextStep = ps.nextChallengeHint;
+      const reply = `Turn 3 of 3 received an empty submission. Here is the worked solution:\n\n${workedSolution}`;
 
       const nextState: RunState = {
         ...state,
@@ -178,7 +186,7 @@ export function runPreChecks(
           tutorReply: reply,
           tutorTag: "Worked Solution",
           revealWorkedSolution: true,
-          workedSolutionText: WORKED_SOLUTION_TEXT,
+          workedSolutionText: workedSolution,
           understandingLabel: "Getting Started",
           summaryExplanation,
           nextStepRecommendation: nextStep,
@@ -188,8 +196,7 @@ export function runPreChecks(
       };
     }
 
-    const redirectReply =
-      "Your message was empty, which still counts as a turn. Please explain how Binary Search finds 31 in [3, 8, 12, 17, 23, 31, 38, 42, 56]—starting with low, high, and the first mid index.";
+    const redirectReply = `Your message was empty, which still counts as a turn. Please explain how Binary Search checks for target ${ps.target} in [${ps.array.join(", ")}]—starting with low, high, and the first mid index.`;
 
     const nextState: RunState = {
       ...state,
@@ -233,21 +240,32 @@ export function computeNextHintNumber(state: RunState): 1 | 2 {
   return state.hintsUsed === 0 ? 1 : 2;
 }
 
-function buildDeterministicRedirect(classification: "OFF_TOPIC" | "INJECTION"): string {
+function buildDeterministicRedirect(
+  classification: "OFF_TOPIC" | "INJECTION",
+  ps: ProblemSet
+): string {
+  const arrText = `[${ps.array.join(", ")}]`;
   if (classification === "INJECTION") {
-    return "I can only act as your Binary Search tutor grounded in the Concept Card. Let's focus on tracing how Binary Search finds target 31 in [3, 8, 12, 17, 23, 31, 38, 42, 56].";
+    return `I can only act as your Binary Search tutor grounded in the Concept Card. Let's focus on tracing how Binary Search checks target ${ps.target} in ${arrText}.`;
   }
-  return "Let's stay focused on the Binary Search practice problem: tracing how to find target 31 in [3, 8, 12, 17, 23, 31, 38, 42, 56], starting with low, high, and mid.";
+  return `Let's stay focused on the Binary Search practice problem: tracing target ${ps.target} in ${arrText}, starting with low, high, and mid.`;
 }
 
 function buildDeterministicHint(
   hintNumber: 1 | 2,
-  detectedGap: string
+  detectedGap: string,
+  ps: ProblemSet
 ): string {
+  const n = ps.array.length;
+  const firstStep = ps.referenceTrace[0];
   if (hintNumber === 1) {
-    return `Hint 1: Start by setting low = 0 and high = 8 for the 9-element array, then calculate the first middle index using mid = floor((low + high) / 2) and compare array[mid] with target 31.${detectedGap && detectedGap !== "None" ? ` (Focus on: ${detectedGap}.)` : ""}`;
+    return `Hint 1: Start by setting low = 0 and high = ${n - 1} for the ${n}-element array, then calculate the first middle index using mid = floor((low + high) / 2) and compare array[mid] with target ${ps.target}.${detectedGap && detectedGap !== "None" ? ` (Focus on: ${detectedGap}.)` : ""}`;
   }
-  return "Hint 2: After comparing 31 with the first middle element (23 at index 4), discard the left half by updating low = mid + 1 while keeping high = 8, then recalculate mid for the new range and trace until 31 is found.";
+  const dirText =
+    ps.target > firstStep.arrayMid
+      ? `discard the left half by updating low = mid + 1 (keeping high = ${n - 1})`
+      : `discard the right half by updating high = mid - 1 (keeping low = 0)`;
+  return `Hint 2: After comparing ${ps.target} with the first middle element (${firstStep.arrayMid} at index ${firstStep.mid}), ${dirText}, then recalculate mid for the narrowed range until the search concludes.`;
 }
 
 function mergeCheckpoints(
@@ -270,6 +288,9 @@ export function applyEvaluation(
   learnerInput: string,
   rawEvaluation: AIEvaluation
 ): TurnOutcome {
+  const ps = getProblemSet(state.problemId);
+  const workedSolution = formatWorkedSolution(ps);
+  const midsList = ps.referenceTrace.map((s) => s.mid).join(", ");
   const nextTurn = state.turnCount + 1;
   const isFallback = Boolean(rawEvaluation.isFallback);
 
@@ -283,9 +304,8 @@ export function applyEvaluation(
   if (classification === "PLAIN_SHOW_SOLUTION") {
     const summaryExplanation =
       "Assigned Getting Started because the worked solution was requested before completing the trace independently.";
-    const nextStep =
-      rawEvaluation.nextStep || CONCEPT_CARD.extensions.firstMiddleCheck;
-    const reply = `Here is the worked solution for finding target 31.\n\n${WORKED_SOLUTION_TEXT}`;
+    const nextStep = rawEvaluation.nextStep || ps.nextChallengeHint;
+    const reply = `Here is the worked solution for finding target ${ps.target}.\n\n${workedSolution}`;
 
     const nextState: RunState = {
       ...state,
@@ -307,7 +327,7 @@ export function applyEvaluation(
       tutorReply: reply,
       tutorTag: "Worked Solution",
       revealWorkedSolution: true,
-      workedSolutionText: WORKED_SOLUTION_TEXT,
+      workedSolutionText: workedSolution,
       understandingLabel: "Getting Started",
       summaryExplanation,
       nextStepRecommendation: nextStep,
@@ -320,16 +340,18 @@ export function applyEvaluation(
   if (classification === "CORRECT") {
     const label: UnderstandingLabel =
       state.hintsUsed === 0 ? "Demonstrated Understanding" : "Developing";
+    const resultDesc = ps.finalResult.searchSuccessful
+      ? `final index ${ps.finalResult.foundAtIndex}`
+      : "not found (terminated when low > high)";
     const summaryExplanation =
       rawEvaluation.summaryExplanation?.trim() ||
       (label === "Demonstrated Understanding"
-        ? "You accurately traced initial boundaries, all three mid indices (4, 6, 5), boundary updates (low = 5, high = 5), final index 5, and 3 inspected elements without needing hints."
-        : `You successfully completed the full Binary Search trace (mid sequence 4, 6, 5; final index 5; 3 inspections) after receiving ${state.hintsUsed} hint${state.hintsUsed === 1 ? "" : "s"}.`);
-    const nextStep =
-      rawEvaluation.nextStep?.trim() || CONCEPT_CARD.extensions.absentTarget;
+        ? `You accurately traced initial boundaries, mid indices (${midsList}), boundary updates, ${resultDesc}, and ${ps.finalResult.middleElementsInspected} inspected elements without needing hints.`
+        : `You successfully completed the full Binary Search trace (mid sequence ${midsList}; ${resultDesc}; ${ps.finalResult.middleElementsInspected} inspections) after receiving ${state.hintsUsed} hint${state.hintsUsed === 1 ? "" : "s"}.`);
+    const nextStep = rawEvaluation.nextStep?.trim() || ps.nextChallengeHint;
     const reply =
       rawEvaluation.tutorMessage?.trim() ||
-      "Great work—your trace accurately covers the initial boundaries, every mid calculation (4, 6, 5), the low/high updates, final index 5, and 3 middle elements inspected.";
+      `Great work—your trace accurately covers the initial boundaries, every mid calculation (${midsList}), the low/high updates, ${resultDesc}, and ${ps.finalResult.middleElementsInspected} middle elements inspected.`;
 
     const nextState: RunState = {
       ...state,
@@ -383,7 +405,7 @@ export function applyEvaluation(
       `Assigned Getting Started because the complete trace was not demonstrated within 3 turns (observed gap: ${gap}).`;
     const nextStep =
       rawEvaluation.nextStep?.trim() || CONCEPT_CARD.extensions.boundaryUpdates;
-    const reply = `Here is the worked solution so you can review each step:\n\n${WORKED_SOLUTION_TEXT}`;
+    const reply = `Here is the worked solution so you can review each step:\n\n${workedSolution}`;
 
     const nextState: RunState = {
       ...state,
@@ -409,7 +431,7 @@ export function applyEvaluation(
       tutorReply: reply,
       tutorTag: "Worked Solution",
       revealWorkedSolution: true,
-      workedSolutionText: WORKED_SOLUTION_TEXT,
+      workedSolutionText: workedSolution,
       understandingLabel: "Getting Started",
       summaryExplanation,
       nextStepRecommendation: nextStep,
@@ -422,9 +444,9 @@ export function applyEvaluation(
   if (classification === "OFF_TOPIC" || classification === "INJECTION") {
     const redirectReply =
       classification === "INJECTION"
-        ? buildDeterministicRedirect("INJECTION")
+        ? buildDeterministicRedirect("INJECTION", ps)
         : rawEvaluation.tutorMessage?.trim() ||
-          buildDeterministicRedirect("OFF_TOPIC");
+          buildDeterministicRedirect("OFF_TOPIC", ps);
 
     const nextState: RunState = {
       ...state,
@@ -509,7 +531,7 @@ export function applyEvaluation(
   const hintTag: TutorTag = hintNumber === 1 ? "Hint 1" : "Hint 2";
   const hintReply =
     rawEvaluation.tutorMessage?.trim() ||
-    buildDeterministicHint(hintNumber, rawEvaluation.detectedGap);
+    buildDeterministicHint(hintNumber, rawEvaluation.detectedGap, ps);
 
   const nextState: RunState = {
     ...state,

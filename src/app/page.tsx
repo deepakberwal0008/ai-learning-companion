@@ -12,6 +12,7 @@ export default function Home() {
       initialStateToken={initialStateToken}
       initialState={{
         runId: initialState.runId,
+        problemId: initialState.problemId,
         turnCount: initialState.turnCount,
         hintsUsed: initialState.hintsUsed,
         clarificationUsed: initialState.clarificationUsed,

@@ -41,6 +41,7 @@ export type CheckpointId = z.infer<typeof CheckpointIdSchema>;
 
 export const RunStateSchema = z.object({
   runId: z.string().min(1),
+  problemId: z.string().optional().default("core-31"),
   turnCount: z.number().int().min(0).max(3),
   hintsUsed: z.number().int().min(0).max(2),
   clarificationUsed: z.boolean(),
@@ -69,9 +70,10 @@ function signPayload(encodedPayload: string): string {
     .digest("base64url");
 }
 
-export function createInitialRunState(): RunState {
+export function createInitialRunState(problemId = "core-31"): RunState {
   return {
     runId: crypto.randomUUID(),
+    problemId,
     turnCount: 0,
     hintsUsed: 0,
     clarificationUsed: false,

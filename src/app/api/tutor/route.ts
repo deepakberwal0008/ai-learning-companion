@@ -63,6 +63,7 @@ export async function POST(request: Request) {
     stateToken: nextToken,
     state: {
       runId: outcome.nextState.runId,
+      problemId: outcome.nextState.problemId ?? "core-31",
       turnCount: outcome.nextState.turnCount,
       hintsUsed: outcome.nextState.hintsUsed,
       clarificationUsed: outcome.nextState.clarificationUsed,

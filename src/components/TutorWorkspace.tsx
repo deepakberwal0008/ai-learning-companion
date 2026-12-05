@@ -15,7 +15,11 @@ import {
   Floating3DSideShapes,
 } from "@/components/Floating3DShapes";
 import StudySpace from "@/components/StudySpace";
-import { CONCEPT_CARD } from "@/lib/conceptCard";
+import {
+  CONCEPT_CARD,
+  getProblemSet,
+  PROBLEM_SETS,
+} from "@/lib/conceptCard";
 import type {
   CheckpointId,
   HistoryEntry,
@@ -25,6 +29,7 @@ import type {
 
 export interface ClientRunState {
   runId: string;
+  problemId?: string;
   turnCount: number;
   hintsUsed: number;
   clarificationUsed: boolean;
@@ -191,6 +196,7 @@ export default function TutorWorkspace({
   const [copiedSummary, setCopiedSummary] = useState(false);
 
   const feedContainerRef = useRef<HTMLDivElement | null>(null);
+  const activeProblem = getProblemSet(runState.problemId);
   const isCompleted = runState.status === "COMPLETED";
   const maxAllowedHints = runState.clarificationUsed ? 1 : 2;
 
@@ -243,7 +249,7 @@ export default function TutorWorkspace({
     if (pinHigh !== null) pieces.push(`high = ${pinHigh}`);
     if (pinMid !== null) {
       pieces.push(
-        `mid = ${pinMid} (array[${pinMid}] = ${CONCEPT_CARD.practiceProblem.array[pinMid]})`
+        `mid = ${pinMid} (array[${pinMid}] = ${activeProblem.array[pinMid]})`
       );
     }
     if (pieces.length === 0) return;
@@ -331,13 +337,18 @@ export default function TutorWorkspace({
     }
   }
 
-  async function handleStartNewRun() {
+  async function handleStartNewRun(problemIdOverride?: string) {
     if (isLoading) return;
     setIsLoading(true);
     setErrorMsg(null);
+    const targetProblemId = problemIdOverride ?? activeProblem.id;
 
     try {
-      const res = await fetch("/api/session", { method: "POST" });
+      const res = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ problemId: targetProblemId }),
+      });
       const data = await res.json();
       if (!res.ok) {
         setErrorMsg("Could not start a new run. Please refresh the page.");
@@ -702,7 +713,7 @@ export default function TutorWorkspace({
 
             <button
               type="button"
-              onClick={handleStartNewRun}
+              onClick={() => void handleStartNewRun()}
               disabled={isLoading}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 disabled:opacity-50 sm:text-sm ${darkMode
                   ? "border-white/15 bg-white/5 text-slate-100 hover:bg-white/10 focus:ring-cyan-400/40"
@@ -758,8 +769,53 @@ export default function TutorWorkspace({
                   Target
                 </span>
                 <span className="relative font-mono text-base">
-                  {CONCEPT_CARD.practiceProblem.target}
+                  {activeProblem.target}
                 </span>
+              </div>
+            </div>
+
+            {/* Problem Set Switcher (4 interactive Binary Search challenges) */}
+            <div className="mt-3 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px]">
+                <span
+                  className={`font-bold uppercase tracking-wider ${
+                    darkMode ? "text-slate-400" : "text-slate-500"
+                  }`}
+                >
+                  Problem Set ({PROBLEM_SETS.length} challenges)
+                </span>
+                <span className="font-mono opacity-65">
+                  {activeProblem.title}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {PROBLEM_SETS.map((ps) => {
+                  const selected = ps.id === activeProblem.id;
+                  return (
+                    <button
+                      key={ps.id}
+                      type="button"
+                      disabled={isLoading}
+                      onClick={() => {
+                        if (!selected) void handleStartNewRun(ps.id);
+                      }}
+                      className={`rounded-xl border px-2.5 py-1.5 text-left text-[11px] font-semibold transition disabled:opacity-50 ${
+                        selected
+                          ? "border-cyan-400/60 bg-gradient-to-r from-cyan-500/20 to-indigo-500/20 text-cyan-200 ring-1 ring-cyan-400/35"
+                          : darkMode
+                            ? "border-white/10 bg-slate-950/60 text-slate-400 hover:border-white/25 hover:text-slate-200"
+                            : "border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:text-slate-900"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="truncate">{ps.shortLabel}</span>
+                        <span className="rounded px-1 text-[9px] font-bold uppercase opacity-75">
+                          {ps.difficulty}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -840,11 +896,15 @@ export default function TutorWorkspace({
                 className="animate-scan-sweep pointer-events-none absolute inset-y-0 left-0 z-10 w-1/4 bg-gradient-to-r from-transparent via-cyan-400/20 to-transparent"
               />
               <div
-                className="relative grid grid-cols-5 gap-2 sm:grid-cols-9 sm:gap-1.5"
+                className={`relative grid grid-cols-5 gap-2 sm:gap-1.5 ${
+                  activeProblem.array.length === 10
+                    ? "sm:grid-cols-10"
+                    : "sm:grid-cols-9"
+                }`}
                 role="group"
                 aria-label="Sorted array with indices"
               >
-                {CONCEPT_CARD.practiceProblem.array.map((value, idx) => {
+                {activeProblem.array.map((value, idx) => {
                   const isL = pinLow === idx;
                   const isM = pinMid === idx;
                   const isH = pinHigh === idx;
@@ -919,8 +979,8 @@ export default function TutorWorkspace({
                   <div
                     className="animate-gradient-flow absolute top-0 bottom-0 rounded-full bg-gradient-to-r from-cyan-400 via-indigo-500 to-violet-500 transition-all duration-300 ease-out"
                     style={{
-                      left: `${(pinLow! / CONCEPT_CARD.practiceProblem.array.length) * 100}%`,
-                      width: `${((pinHigh! - pinLow! + 1) / CONCEPT_CARD.practiceProblem.array.length) * 100}%`,
+                      left: `${(pinLow! / activeProblem.array.length) * 100}%`,
+                      width: `${((pinHigh! - pinLow! + 1) / activeProblem.array.length) * 100}%`,
                     }}
                   />
                 </div>
@@ -1364,15 +1424,15 @@ export default function TutorWorkspace({
                         AI Tutor
                       </p>
                       <p className="mt-1">
-                        Walk me through how Binary Search finds target{" "}
-                        <strong>31</strong> in{" "}
+                        Walk me through how Binary Search checks for target{" "}
+                        <strong>{activeProblem.target}</strong> in{" "}
                         {renderFormattedText(
-                          "`[3, 8, 12, 17, 23, 31, 38, 42, 56]`",
+                          `\`[${activeProblem.array.join(", ")}]\``,
                           darkMode
                         )}
                         . Include initial boundaries, each{" "}
                         {renderFormattedText("`mid`", darkMode)} index &amp;
-                        element, boundary updates, final index, and number of
+                        element, boundary updates, final outcome, and number of
                         middle elements inspected.
                       </p>
                     </div>
@@ -1567,7 +1627,7 @@ export default function TutorWorkspace({
                               className={`divide-y ${darkMode ? "divide-white/5" : "divide-slate-100"
                                 }`}
                             >
-                              {CONCEPT_CARD.referenceTrace.map((row) => (
+                              {activeProblem.referenceTrace.map((row) => (
                                 <tr key={row.iteration}>
                                   <td className="py-2 pr-3 font-mono font-semibold">
                                     {row.iteration}
@@ -1600,11 +1660,18 @@ export default function TutorWorkspace({
                                 : "border-slate-100 text-slate-700"
                               }`}
                           >
-                            <span>Target: 31</span>
+                            <span>Target: {activeProblem.target}</span>
                             <span>·</span>
-                            <span>Found at index: 5</span>
+                            <span>
+                              {activeProblem.finalResult.searchSuccessful
+                                ? `Found at index: ${activeProblem.finalResult.foundAtIndex}`
+                                : "Outcome: Not found (low > high, index -1)"}
+                            </span>
                             <span>·</span>
-                            <span>Middle elements inspected: 3</span>
+                            <span>
+                              Middle elements inspected:{" "}
+                              {activeProblem.finalResult.middleElementsInspected}
+                            </span>
                           </div>
                         </div>
                       )}
@@ -1632,7 +1699,10 @@ export default function TutorWorkspace({
                           </button>
                         </div>
                         {showVisualizer && (
-                          <BinarySearchVisualizer dark={darkMode} />
+                          <BinarySearchVisualizer
+                            dark={darkMode}
+                            problemSet={activeProblem}
+                          />
                         )}
                       </div>
 
@@ -1659,7 +1729,7 @@ export default function TutorWorkspace({
                       <div className="flex flex-wrap gap-2.5">
                         <button
                           type="button"
-                          onClick={handleStartNewRun}
+                          onClick={() => void handleStartNewRun()}
                           disabled={isLoading}
                           className="flex-1 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:opacity-50"
                         >

@@ -1,22 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CONCEPT_CARD } from "@/lib/conceptCard";
+import { PROBLEM_SETS, type ProblemSet } from "@/lib/conceptCard";
 
 interface BinarySearchVisualizerProps {
   dark?: boolean;
+  problemSet?: ProblemSet;
 }
 
 export default function BinarySearchVisualizer({
   dark = true,
+  problemSet = PROBLEM_SETS[0],
 }: BinarySearchVisualizerProps) {
   const [stepIdx, setStepIdx] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
 
-  const trace = CONCEPT_CARD.referenceTrace;
-  const current = trace[stepIdx];
-  const array = CONCEPT_CARD.practiceProblem.array;
-  const target = CONCEPT_CARD.practiceProblem.target;
+  const trace = problemSet.referenceTrace;
+  const current = trace[Math.min(stepIdx, trace.length - 1)];
+  const array = problemSet.array;
+  const target = problemSet.target;
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -106,7 +108,11 @@ export default function BinarySearchVisualizer({
       </div>
 
       {/* Animated Array Cells */}
-      <div className="mt-4 grid grid-cols-5 gap-2 sm:grid-cols-9 sm:gap-1.5">
+      <div
+        className={`mt-4 grid grid-cols-5 gap-2 sm:gap-1.5 ${
+          array.length === 10 ? "sm:grid-cols-10" : "sm:grid-cols-9"
+        }`}
+      >
         {array.map((val, idx) => {
           const inRange = idx >= current.low && idx <= current.high;
           const isMid = idx === current.mid;
@@ -309,7 +315,7 @@ export default function BinarySearchVisualizer({
                         : "opacity-30"
                     }`}
                   >
-                    {i === 0 ? "go right →" : "← go left"}
+                    {node.arrayMid < target ? "go right →" : "← go left"}
                   </span>
                 )}
               </div>
