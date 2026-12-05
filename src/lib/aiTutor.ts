@@ -25,7 +25,9 @@ const GeminiEvaluationSchema = z.object({
   nextStep: z.string(),
 });
 
-const GEMINI_TIMEOUT_MS = 12_000;
+const GEMINI_TIMEOUT_MS = 20_000;
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+const SECONDARY_GEMINI_MODEL = "gemini-3.8-flash";
 
 function buildSystemInstruction(): string {
   return `You are an AI Binary Search Tutor ("Teach, Don't Tell").
@@ -306,10 +308,10 @@ export function runRuleBasedFallback(
 async function callGeminiOnce(
   state: RunState,
   learnerInput: string,
-  apiKey: string
+  apiKey: string,
+  model: string
 ): Promise<AIEvaluation> {
   const ai = new GoogleGenAI({ apiKey });
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeoutPromise = new Promise<never>((_, reject) => {
@@ -387,12 +389,23 @@ export async function evaluateWithAI(
     return runRuleBasedFallback(state, learnerInput);
   }
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const primaryModel = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+  const modelsToTry =
+    primaryModel === SECONDARY_GEMINI_MODEL
+      ? [primaryModel, DEFAULT_GEMINI_MODEL]
+      : [primaryModel, SECONDARY_GEMINI_MODEL];
+
+  for (let attempt = 0; attempt < modelsToTry.length; attempt++) {
     try {
-      return await callGeminiOnce(state, learnerInput, apiKey);
+      return await callGeminiOnce(
+        state,
+        learnerInput,
+        apiKey,
+        modelsToTry[attempt]
+      );
     } catch (err) {
       if (attempt === 0) {
-        await new Promise((resolve) => setTimeout(resolve, 350));
+        await new Promise((resolve) => setTimeout(resolve, 300));
         continue;
       }
       console.error("[aiTutor] Gemini call failed, activating fallback:", err);

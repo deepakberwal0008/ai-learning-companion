@@ -25,7 +25,7 @@ Instead of acting as a generic Q&A chatbot, this application enforces a structur
    cp .env.example .env.local
    ```
    - `GEMINI_API_KEY`: Your free-tier Google AI Studio API key (kept strictly server-side).
-   - `GEMINI_MODEL` (optional): Defaults to `gemini-2.5-flash`.
+   - `GEMINI_MODEL` (optional): Defaults to `gemini-3.5-flash-lite`.
    - `STATE_SECRET`: A random secret string used to HMAC-sign session tokens.
 3. Run tests, lint, and local dev server:
    ```bash
@@ -39,7 +39,7 @@ Instead of acting as a generic Q&A chatbot, this application enforces a structur
 
 - All Gemini API calls run exclusively inside the server-side `POST /api/tutor` route (`src/lib/aiTutor.ts`); no API key is ever exposed to the browser.
 - Gemini is configured with `responseMimeType: "application/json"` and a strict `responseSchema` validated by Zod.
-- **Resilience:** Calls enforce a 12-second timeout with 1 automatic retry. If the provider is unavailable, unconfigured, or hits quota limits, a clearly labelled Concept-Card-grounded fallback (`Fallback Mode`) prevents crashes.
+- **Resilience:** Calls enforce a 20-second timeout with a secondary model retry (`gemini-3.8-flash`). If the provider is unavailable, unconfigured, or hits quota limits, a clearly labelled Concept-Card-grounded fallback (`Fallback Mode`) prevents crashes.
 - **Anti-Spoiler & Prompt-Injection Defense:** Learner input is wrapped in `<learner_input>` tags, explicitly isolated from system rules, checked for override/extraction attempts (`INJECTION`), and sanitized so early hints or clarifications cannot leak the final answer (`index 5` or remaining `mid` values).
 
 ## Prompt Structure
