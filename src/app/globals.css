@@ -256,6 +256,39 @@
   }
 }
 
+@keyframes sectionSwapRight {
+  0% {
+    opacity: 0;
+    transform: perspective(1000px) translateX(28px) rotateY(-4deg) scale(0.982);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) translateX(0) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes sectionSwapLeft {
+  0% {
+    opacity: 0;
+    transform: perspective(1000px) translateX(-28px) rotateY(4deg) scale(0.982);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1000px) translateX(0) rotateY(0deg) scale(1);
+  }
+}
+
+@keyframes problemCardSwap {
+  0% {
+    opacity: 0.4;
+    transform: perspective(900px) rotateX(6deg) translateY(8px) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) rotateX(0deg) translateY(0) scale(1);
+  }
+}
+
 .animate-orbit-a {
   animation: orbitA 13s ease-in-out infinite;
 }
@@ -353,6 +386,21 @@
   animation: spin3dHelixRung 5s linear infinite;
 }
 
+.animate-section-swap-right {
+  transform-origin: center center;
+  animation: sectionSwapRight 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-section-swap-left {
+  transform-origin: center center;
+  animation: sectionSwapLeft 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-problem-swap {
+  transform-origin: center top;
+  animation: problemCardSwap 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bg-dot-grid,
   .animate-orbit-a,
@@ -374,7 +422,10 @@
   .animate-float-3d-card-b,
   .animate-code-scan,
   .animate-spin-3d-crystal,
-  .animate-spin-3d-helix {
+  .animate-spin-3d-helix,
+  .animate-section-swap-right,
+  .animate-section-swap-left,
+  .animate-problem-swap {
     animation: none !important;
   }
 }

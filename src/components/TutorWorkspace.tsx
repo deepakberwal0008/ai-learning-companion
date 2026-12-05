@@ -172,6 +172,21 @@ export default function TutorWorkspace({
   const [workspaceMode, setWorkspaceMode] = useState<
     "tutor" | "study" | "activity" | "sandbox"
   >("tutor");
+  const [swapDirection, setSwapDirection] = useState<"forward" | "backward">(
+    "forward"
+  );
+  const switchWorkspaceMode = (
+    nextMode: "tutor" | "study" | "activity" | "sandbox"
+  ) => {
+    if (nextMode === workspaceMode) return;
+    const order = ["tutor", "study", "activity", "sandbox"] as const;
+    setSwapDirection(
+      order.indexOf(nextMode) >= order.indexOf(workspaceMode)
+        ? "forward"
+        : "backward"
+    );
+    setWorkspaceMode(nextMode);
+  };
   const activityRecords = useSyncExternalStore(
     subscribeActivity,
     getActivitySnapshot,
@@ -362,7 +377,7 @@ export default function TutorWorkspace({
       clearPointers();
       setElapsedSeconds(0);
       setCopiedSummary(false);
-      setWorkspaceMode("tutor");
+      switchWorkspaceMode("tutor");
     } catch {
       setErrorMsg("Network error while resetting the run. Please try again.");
     } finally {
@@ -579,18 +594,34 @@ export default function TutorWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Core Tutor vs Code Sandbox Mode Switcher */}
+            {/* Animated Heading Section Switcher */}
             <div
-              className={`inline-flex rounded-xl p-1 ${darkMode
+              role="tablist"
+              aria-label="Heading Sections"
+              className={`relative grid grid-cols-4 rounded-xl p-1 ${darkMode
                   ? "bg-slate-950/90 ring-1 ring-white/10"
                   : "bg-slate-100"
                 }`}
             >
+              {/* Sliding Glowing Active Pill Indicator */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/4)] rounded-lg bg-gradient-to-r from-cyan-500 to-indigo-600 shadow-md shadow-cyan-500/25 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{
+                  transform: `translateX(${
+                    (["tutor", "study", "activity", "sandbox"] as const).indexOf(
+                      workspaceMode
+                    ) * 100
+                  }%)`,
+                }}
+              />
               <button
                 type="button"
-                onClick={() => setWorkspaceMode("tutor")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${workspaceMode === "tutor"
-                    ? "bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-xs"
+                role="tab"
+                aria-selected={workspaceMode === "tutor"}
+                onClick={() => switchWorkspaceMode("tutor")}
+                className={`relative z-10 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition-all duration-200 ${workspaceMode === "tutor"
+                    ? "text-white scale-[1.02]"
                     : darkMode
                       ? "text-slate-400 hover:text-slate-200"
                       : "text-slate-600 hover:text-slate-900"
@@ -600,9 +631,11 @@ export default function TutorWorkspace({
               </button>
               <button
                 type="button"
-                onClick={() => setWorkspaceMode("study")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${workspaceMode === "study"
-                    ? "bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-xs"
+                role="tab"
+                aria-selected={workspaceMode === "study"}
+                onClick={() => switchWorkspaceMode("study")}
+                className={`relative z-10 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition-all duration-200 ${workspaceMode === "study"
+                    ? "text-white scale-[1.02]"
                     : darkMode
                       ? "text-slate-400 hover:text-slate-200"
                       : "text-slate-600 hover:text-slate-900"
@@ -612,9 +645,11 @@ export default function TutorWorkspace({
               </button>
               <button
                 type="button"
-                onClick={() => setWorkspaceMode("activity")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${workspaceMode === "activity"
-                    ? "bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-xs"
+                role="tab"
+                aria-selected={workspaceMode === "activity"}
+                onClick={() => switchWorkspaceMode("activity")}
+                className={`relative z-10 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition-all duration-200 ${workspaceMode === "activity"
+                    ? "text-white scale-[1.02]"
                     : darkMode
                       ? "text-slate-400 hover:text-slate-200"
                       : "text-slate-600 hover:text-slate-900"
@@ -624,9 +659,11 @@ export default function TutorWorkspace({
               </button>
               <button
                 type="button"
-                onClick={() => setWorkspaceMode("sandbox")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${workspaceMode === "sandbox"
-                    ? "bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-xs"
+                role="tab"
+                aria-selected={workspaceMode === "sandbox"}
+                onClick={() => switchWorkspaceMode("sandbox")}
+                className={`relative z-10 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition-all duration-200 ${workspaceMode === "sandbox"
+                    ? "text-white scale-[1.02]"
                     : darkMode
                       ? "text-slate-400 hover:text-slate-200"
                       : "text-slate-600 hover:text-slate-900"
@@ -744,8 +781,9 @@ export default function TutorWorkspace({
         {/* LEFT COLUMN: Practice Problem + Interactive Pointer Workbench + Concept Card */}
         <aside className="space-y-5 lg:col-span-5 xl:col-span-4">
           <section
+            key={activeProblem.id}
             aria-label="Practice Problem"
-            className={`animate-fade-slide-up rounded-2xl border p-5 transition-colors ${cardSurface}`}
+            className={`animate-problem-swap rounded-2xl border p-5 transition-colors ${cardSurface}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1101,7 +1139,8 @@ export default function TutorWorkspace({
 
             {conceptTab === "notes" ? (
               <div
-                className={`mt-4 space-y-4 text-sm ${darkMode ? "text-slate-300" : "text-slate-600"
+                key="notes"
+                className={`animate-section-swap-left mt-4 space-y-4 text-sm ${darkMode ? "text-slate-300" : "text-slate-600"
                   }`}
               >
                 <div
@@ -1156,7 +1195,10 @@ export default function TutorWorkspace({
                 </div>
               </div>
             ) : (
-              <div className="mt-4 space-y-3 text-sm">
+              <div
+                key="checkpoints"
+                className="animate-section-swap-right mt-4 space-y-3 text-sm"
+              >
                 <p
                   className={`text-xs ${darkMode ? "text-slate-400" : "text-slate-500"
                     }`}
@@ -1212,10 +1254,18 @@ export default function TutorWorkspace({
 
         {/* CENTER COLUMN: AI Tutor, Study Space, Activity Dashboard, OR Code Sandbox */}
         <div className="lg:col-span-7 xl:col-span-5">
+          <div
+            key={workspaceMode}
+            className={
+              swapDirection === "forward"
+                ? "animate-section-swap-right"
+                : "animate-section-swap-left"
+            }
+          >
           {workspaceMode === "study" ? (
             <StudySpace
               dark={darkMode}
-              onStartPractice={() => setWorkspaceMode("tutor")}
+              onStartPractice={() => switchWorkspaceMode("tutor")}
             />
           ) : workspaceMode === "activity" ? (
             <ActivityDashboard
@@ -1226,7 +1276,7 @@ export default function TutorWorkspace({
               currentStatus={runState.status}
               onClearHistory={handleClearActivityHistory}
               onStartNewRun={() => void handleStartNewRun()}
-              onBackToTutor={() => setWorkspaceMode("tutor")}
+              onBackToTutor={() => switchWorkspaceMode("tutor")}
             />
           ) : workspaceMode === "sandbox" ? (
             <CodeSandboxStretch dark={darkMode} />
@@ -1440,6 +1490,12 @@ export default function TutorWorkspace({
 
                   {runState.history.map((entry, index) => {
                     const isLearner = entry.role === "learner";
+                    const isWrongVerdict =
+                      !isLearner && entry.classification === "INCORRECT";
+                    const isPartialVerdict =
+                      !isLearner && entry.classification === "PARTIAL";
+                    const isCorrectVerdict =
+                      !isLearner && entry.classification === "CORRECT";
                     return (
                       <div
                         key={index}
@@ -1449,7 +1505,9 @@ export default function TutorWorkspace({
                         <div
                           className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-bold ${isLearner
                               ? "bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm"
-                              : "bg-gradient-to-br from-cyan-400 to-indigo-600 text-white shadow-sm"
+                              : isWrongVerdict
+                                ? "bg-gradient-to-br from-rose-500 to-amber-500 text-white shadow-sm"
+                                : "bg-gradient-to-br from-cyan-400 to-indigo-600 text-white shadow-sm"
                             }`}
                         >
                           {isLearner ? "You" : "AI"}
@@ -1458,22 +1516,60 @@ export default function TutorWorkspace({
                         <div
                           className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${isLearner
                               ? "rounded-tr-sm bg-gradient-to-br from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-900/20"
-                              : darkMode
-                                ? "rounded-tl-sm border border-white/10 bg-slate-950/70 text-slate-100"
-                                : "rounded-tl-sm border border-slate-200/80 bg-white text-slate-800 shadow-2xs"
+                              : isWrongVerdict
+                                ? darkMode
+                                  ? "rounded-tl-sm border border-rose-500/40 bg-rose-950/25 text-slate-100"
+                                  : "rounded-tl-sm border border-rose-300 bg-rose-50/70 text-slate-800 shadow-2xs"
+                                : darkMode
+                                  ? "rounded-tl-sm border border-white/10 bg-slate-950/70 text-slate-100"
+                                  : "rounded-tl-sm border border-slate-200/80 bg-white text-slate-800 shadow-2xs"
                             }`}
                         >
                           <div className="mb-1.5 flex flex-wrap items-center gap-2">
                             <span
                               className={`text-xs font-bold ${isLearner
                                   ? "text-indigo-100"
-                                  : darkMode
-                                    ? "text-cyan-300"
-                                    : "text-slate-900"
+                                  : isWrongVerdict
+                                    ? darkMode
+                                      ? "text-rose-300"
+                                      : "text-rose-800"
+                                    : darkMode
+                                      ? "text-cyan-300"
+                                      : "text-slate-900"
                                 }`}
                             >
                               {isLearner ? "Your Attempt" : "AI Tutor"}
                             </span>
+                            {isWrongVerdict && (
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${darkMode
+                                    ? "bg-rose-500/25 text-rose-200 ring-1 ring-rose-400/40"
+                                    : "bg-rose-100 text-rose-800 ring-1 ring-rose-600/25"
+                                  }`}
+                              >
+                                ✗ Wrong Answer
+                              </span>
+                            )}
+                            {isPartialVerdict && (
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${darkMode
+                                    ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-400/35"
+                                    : "bg-amber-100 text-amber-900 ring-1 ring-amber-600/25"
+                                  }`}
+                              >
+                                ◐ Incomplete / Needs Fix
+                              </span>
+                            )}
+                            {isCorrectVerdict && (
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${darkMode
+                                    ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/35"
+                                    : "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-600/25"
+                                  }`}
+                              >
+                                ✓ Correct
+                              </span>
+                            )}
                             {!isLearner && entry.tag && (
                               <span
                                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${tagStyle(
@@ -1737,7 +1833,7 @@ export default function TutorWorkspace({
                         </button>
                         <button
                           type="button"
-                          onClick={() => setWorkspaceMode("activity")}
+                          onClick={() => switchWorkspaceMode("activity")}
                           className={`rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${darkMode
                               ? "border-white/15 bg-white/5 text-cyan-300 hover:bg-white/10"
                               : "border-slate-200 bg-white text-indigo-700 hover:bg-slate-50"
@@ -1852,6 +1948,7 @@ export default function TutorWorkspace({
               </section>
             </div>
           )}
+          </div>
 
           <BottomLearningBento
             dark={darkMode}
@@ -1874,7 +1971,7 @@ export default function TutorWorkspace({
             demonstratedCheckpoints={runState.demonstratedCheckpoints ?? []}
             completedRunsCount={activityRecords.length}
             workspaceMode={workspaceMode}
-            onChangeMode={setWorkspaceMode}
+            onChangeMode={switchWorkspaceMode}
           />
         </aside>
       </main>

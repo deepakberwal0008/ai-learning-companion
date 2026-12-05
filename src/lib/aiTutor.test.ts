@@ -94,4 +94,27 @@ describe("aiTutor fallback & anti-spoiler guards", () => {
       expect(pre.outcome.workedSolutionText).toContain("not present");
     }
   });
+
+  it("explicitly flags wrong index, wrong mid, and linear scan answers as incorrect before hinting", () => {
+    const s0 = createInitialRunState();
+
+    const wrongIndex = runRuleBasedFallback(s0, "target 31 is found at index 2");
+    expect(wrongIndex.classification).toBe("INCORRECT");
+    expect(wrongIndex.tutorMessage.toLowerCase()).toContain("incorrect");
+    expect(wrongIndex.tutorMessage).toContain("index 2");
+    expect(wrongIndex.tutorMessage).toContain("Hint 1:");
+
+    const wrongMid = runRuleBasedFallback(s0, "mid = 2");
+    expect(wrongMid.classification).toBe("INCORRECT");
+    expect(wrongMid.tutorMessage.toLowerCase()).toContain("incorrect");
+    expect(wrongMid.tutorMessage).toContain("mid = 2");
+    expect(wrongMid.tutorMessage).toContain("Hint 1:");
+
+    const wrongAbsentClaim = runRuleBasedFallback(
+      s0,
+      "31 is not found in this array"
+    );
+    expect(wrongAbsentClaim.classification).toBe("INCORRECT");
+    expect(wrongAbsentClaim.tutorMessage.toLowerCase()).toContain("incorrect");
+  });
 });

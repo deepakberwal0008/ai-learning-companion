@@ -24,6 +24,7 @@ export const HistoryEntrySchema = z.object({
   role: z.enum(["learner", "tutor"]),
   text: z.string(),
   tag: TutorTagSchema.optional(),
+  classification: z.string().optional(),
   isFallback: z.boolean().optional(),
 });
 

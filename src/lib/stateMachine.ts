@@ -254,18 +254,48 @@ function buildDeterministicRedirect(
 function buildDeterministicHint(
   hintNumber: 1 | 2,
   detectedGap: string,
-  ps: ProblemSet
+  ps: ProblemSet,
+  classification: LearnerClassification
 ): string {
   const n = ps.array.length;
   const firstStep = ps.referenceTrace[0];
+  const gapSuffix =
+    detectedGap && detectedGap !== "None" ? ` (${detectedGap})` : "";
+  const verdictPrefix =
+    classification === "INCORRECT"
+      ? `Your answer is incorrect${gapSuffix}.\n\n`
+      : `Not quite complete yet${gapSuffix}.\n\n`;
   if (hintNumber === 1) {
-    return `Hint 1: Start by setting low = 0 and high = ${n - 1} for the ${n}-element array, then calculate the first middle index using mid = floor((low + high) / 2) and compare array[mid] with target ${ps.target}.${detectedGap && detectedGap !== "None" ? ` (Focus on: ${detectedGap}.)` : ""}`;
+    return `${verdictPrefix}Hint 1: Start by setting low = 0 and high = ${n - 1} for the ${n}-element array, then calculate the first middle index using mid = floor((low + high) / 2) and compare array[mid] with target ${ps.target}.`;
   }
   const dirText =
     ps.target > firstStep.arrayMid
       ? `discard the left half by updating low = mid + 1 (keeping high = ${n - 1})`
       : `discard the right half by updating high = mid - 1 (keeping low = 0)`;
-  return `Hint 2: After comparing ${ps.target} with the first middle element (${firstStep.arrayMid} at index ${firstStep.mid}), ${dirText}, then recalculate mid for the narrowed range until the search concludes.`;
+  return `${verdictPrefix}Hint 2: After comparing ${ps.target} with the first middle element (${firstStep.arrayMid} at index ${firstStep.mid}), ${dirText}, then recalculate mid for the narrowed range until the search concludes.`;
+}
+
+function ensureCorrectiveOpening(
+  classification: LearnerClassification,
+  message: string,
+  detectedGap: string
+): string {
+  const trimmed = message.trim();
+  const hasExplicitVerdict =
+    /^\s*(your\s+(?:answer|attempt|trace)|that['’]?s\s+(?:incorrect|wrong|not)|incorrect|wrong|not\s+(?:quite|fully|correct)|partially\s+(?:right|correct))/i.test(
+      trimmed
+    );
+  if (hasExplicitVerdict) return trimmed;
+
+  const gapNote =
+    detectedGap && detectedGap !== "None" ? ` (${detectedGap})` : "";
+  if (classification === "INCORRECT") {
+    return `Your answer is incorrect${gapNote}.\n\n${trimmed}`;
+  }
+  if (classification === "PARTIAL") {
+    return `Partially right, but your answer is still incomplete or needs correction${gapNote}.\n\n${trimmed}`;
+  }
+  return trimmed;
 }
 
 function mergeCheckpoints(
@@ -376,7 +406,7 @@ export function applyEvaluation(
       history: [
         ...state.history,
         { role: "learner", text: learnerInput },
-        { role: "tutor", text: reply, tag: "Summary", isFallback },
+        { role: "tutor", text: reply, tag: "Summary", classification: "CORRECT", isFallback },
       ],
     };
 
@@ -405,7 +435,11 @@ export function applyEvaluation(
       `Assigned Getting Started because the complete trace was not demonstrated within 3 turns (observed gap: ${gap}).`;
     const nextStep =
       rawEvaluation.nextStep?.trim() || CONCEPT_CARD.extensions.boundaryUpdates;
-    const reply = `Here is the worked solution so you can review each step:\n\n${workedSolution}`;
+    const verdictLead =
+      classification === "INCORRECT"
+        ? `Your final attempt is incorrect (${gap}). `
+        : `Your final attempt is still incomplete (${gap}). `;
+    const reply = `${verdictLead}Here is the worked solution so you can compare and review each step:\n\n${workedSolution}`;
 
     const nextState: RunState = {
       ...state,
@@ -422,7 +456,13 @@ export function applyEvaluation(
       history: [
         ...state.history,
         { role: "learner", text: learnerInput },
-        { role: "tutor", text: reply, tag: "Worked Solution", isFallback },
+        {
+          role: "tutor",
+          text: reply,
+          tag: "Worked Solution",
+          classification,
+          isFallback,
+        },
       ],
     };
 
@@ -459,7 +499,13 @@ export function applyEvaluation(
       history: [
         ...state.history,
         { role: "learner", text: learnerInput },
-        { role: "tutor", text: redirectReply, tag: "Redirect", isFallback },
+        {
+          role: "tutor",
+          text: redirectReply,
+          tag: "Redirect",
+          classification,
+          isFallback,
+        },
       ],
     };
 
@@ -506,6 +552,7 @@ export function applyEvaluation(
           role: "tutor",
           text: clarifyReply,
           tag: "Clarifying Question",
+          classification: "MISSING_INFO",
           isFallback,
         },
       ],
@@ -525,13 +572,19 @@ export function applyEvaluation(
     };
   }
 
-  // PARTIAL, INCORRECT, or Turn 2 MISSING_INFO -> deliver next permitted hint
+  // PARTIAL, INCORRECT, or Turn 2 MISSING_INFO -> deliver verdict + next permitted hint
   const hintNumber = computeNextHintNumber(state);
   const newHintsUsed = Math.min(MAX_HINTS, Math.max(state.hintsUsed, hintNumber));
   const hintTag: TutorTag = hintNumber === 1 ? "Hint 1" : "Hint 2";
-  const hintReply =
-    rawEvaluation.tutorMessage?.trim() ||
-    buildDeterministicHint(hintNumber, rawEvaluation.detectedGap, ps);
+  const rawMessage = rawEvaluation.tutorMessage?.trim();
+  const hintReply = rawMessage
+    ? ensureCorrectiveOpening(classification, rawMessage, rawEvaluation.detectedGap)
+    : buildDeterministicHint(
+        hintNumber,
+        rawEvaluation.detectedGap,
+        ps,
+        classification
+      );
 
   const nextState: RunState = {
     ...state,
@@ -550,7 +603,13 @@ export function applyEvaluation(
     history: [
       ...state.history,
       { role: "learner", text: learnerInput },
-      { role: "tutor", text: hintReply, tag: hintTag, isFallback },
+      {
+        role: "tutor",
+        text: hintReply,
+        tag: hintTag,
+        classification,
+        isFallback,
+      },
     ],
   };
 

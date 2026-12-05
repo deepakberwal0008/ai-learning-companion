@@ -170,4 +170,21 @@ describe("stateMachine", () => {
       expect(pre4.outcome.nextState.turnCount).toBe(3);
     }
   });
+
+  it("ensures INCORRECT replies explicitly inform the learner before suggesting a hint", () => {
+    const s0 = createInitialRunState();
+    const t1 = applyEvaluation(
+      s0,
+      "index 2",
+      makeEval("INCORRECT", {
+        detectedGap: "index 2 is incorrect",
+        tutorMessage: "Hint 1: Try starting from low = 0 and high = 8.",
+      })
+    );
+
+    expect(t1.tutorReply.toLowerCase()).toContain("your answer is incorrect");
+    expect(t1.tutorReply).toContain("Hint 1:");
+    const lastEntry = t1.nextState.history[t1.nextState.history.length - 1];
+    expect(lastEntry.classification).toBe("INCORRECT");
+  });
 });

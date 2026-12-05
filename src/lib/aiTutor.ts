@@ -102,12 +102,14 @@ In "demonstratedCheckpoints", ONLY include checkpoint IDs that the learner genui
 - "TERMINATION": Correctly identified termination when target is found or when low > high.
 
 === RESPONSE RULES ===
-- Be encouraging, concise, and Socratic: acknowledge any step the learner already got right before addressing their specific gap.
+- Never hide mistakes behind vague hints: be clear, constructive, and Socratic.
+- If classification is INCORRECT: you MUST start your tutorMessage by explicitly telling the learner their given answer or approach is wrong/incorrect (e.g., "Your answer is incorrect — ...") and naming what is wrong in what they wrote (without giving away the final answer or hidden mids), then provide the progressive Hint (Hint 1 or Hint 2) to guide them to the right method.
+- If classification is PARTIAL: briefly acknowledge any correct step first, then explicitly state what is inaccurate or still missing in their trace before giving the requested Hint (Hint 1 or Hint 2).
 - Never repeat a hint or explanation you already gave in Conversation History.
 - Never give mastery percentages (e.g., "70%").
 - Never reveal final outcome (${ps.finalResult.searchSuccessful ? `index ${ps.finalResult.foundAtIndex}` : "not found"}), subsequent mid values (${hiddenMidLeaks}), or ${ps.finalResult.middleElementsInspected} inspected elements inside a clarifying question or hint.
 - If classification is MISSING_INFO and clarificationPermitted is true: ask ONE neutral clarifying question without any clue, number, or formula.
-- If classification is PARTIAL or INCORRECT (or MISSING_INFO when clarificationPermitted is false): give the requested Hint number (Hint 1 or Hint 2), targeting the learner's specific gap, progressively more informative than prior hints without giving away the final answer.`;
+- If classification is PARTIAL or INCORRECT (or MISSING_INFO when clarificationPermitted is false): always include the requested Hint number (Hint 1 or Hint 2), targeting the learner's specific gap, progressively more informative than prior hints without giving away the final answer.`;
 }
 
 function buildUserPrompt(state: RunState, learnerInput: string): string {
@@ -200,12 +202,16 @@ export function sanitizeTutorEvaluation(
         ps.target > firstStep.arrayMid
           ? `update low = mid + 1 while keeping high = ${n - 1}`
           : `update high = mid - 1 while keeping low = 0`;
+      const verdictLead =
+        evaluation.classification === "INCORRECT"
+          ? "Your answer is incorrect — let's fix your Binary Search trace step by step.\n\n"
+          : "Your trace is still incomplete or needs correction.\n\n";
       return {
         ...evaluation,
         tutorMessage:
           hintNum === 1
-            ? `Hint 1: Instead of scanning one by one or skipping steps, initialise low = 0 and high = ${n - 1}, compute the first middle index using mid = floor((low + high) / 2), and compare array[mid] with ${ps.target}.`
-            : `Hint 2: After comparing ${ps.target} with the first middle element (${firstStep.arrayMid} at index ${firstStep.mid}), ${dirHint}, then calculate the new mid for that narrowed range and trace the remaining comparisons.`,
+            ? `${verdictLead}Hint 1: Instead of scanning one by one or skipping steps, initialise low = 0 and high = ${n - 1}, compute the first middle index using mid = floor((low + high) / 2), and compare array[mid] with ${ps.target}.`
+            : `${verdictLead}Hint 2: After comparing ${ps.target} with the first middle element (${firstStep.arrayMid} at index ${firstStep.mid}), ${dirHint}, then calculate the new mid for that narrowed range and trace the remaining comparisons.`,
       };
     }
   }
@@ -267,18 +273,86 @@ export function runRuleBasedFallback(
     };
   }
 
+  const nextHint = computeNextHintNumber(state);
+  const dirStep =
+    ps.target > firstStep.arrayMid
+      ? `update low = mid + 1 (keeping high = ${maxIdx})`
+      : `update high = mid - 1 (keeping low = 0)`;
+  const progressiveHint =
+    nextHint === 1
+      ? `Hint 1: Initialise low = 0 and high = ${maxIdx}, compute the first middle index using mid = floor((low + high) / 2), and state array[mid] and how you compare it with ${ps.target}.`
+      : `Hint 2: Since ${ps.target} compares to ${firstStep.arrayMid} at index ${firstStep.mid}, ${dirStep}. Next, compute mid for that narrowed range step by step, and state both the final outcome and total middle elements inspected.`;
+
   const mentionsLinearScan =
     /\b(one by one|linear|each element|6 elements)\b/i.test(lower);
   if (mentionsLinearScan) {
     return {
       classification: "INCORRECT",
       detectedGap: "Described checking elements sequentially instead of halving via mid",
-      tutorMessage: `Hint 1: Binary Search does not check elements one by one. Start with low = 0 and high = ${maxIdx}, compute the first middle index mid = floor((low + high) / 2), and compare array[mid] with ${ps.target}.`,
+      tutorMessage: `Your answer is incorrect — Binary Search does not check elements one by one sequentially.\n\n${progressiveHint}`,
       summaryExplanation:
         "Assigned Getting Started because the explanation relied on sequential checking rather than Binary Search halving.",
       nextStep: CONCEPT_CARD.extensions.firstMiddleCheck,
       isFallback: true,
     };
+  }
+
+  // Detect explicit wrong factual claims in the learner's submission
+  const wrongClaims: string[] = [];
+
+  if (ps.finalResult.searchSuccessful) {
+    if (/\b(not\s+found|not\s+present|absent|does\s+not\s+exist|-1)\b/i.test(lower)) {
+      wrongClaims.push(
+        `you stated target ${ps.target} is not in the array, which is wrong because ${ps.target} is present`
+      );
+    } else {
+      const outcomeIdxMatches = Array.from(
+        lower.matchAll(
+          /(?:found\s+at|ends?\s+at|answer\s+is|target\s+is\s+at|index(?:\s+is)?)\s*[:=#]?\s*(-?\d+)/gi
+        )
+      );
+      const claimedIndices = outcomeIdxMatches.map((m) => Number(m[1]));
+      if (
+        claimedIndices.length > 0 &&
+        !claimedIndices.includes(ps.finalResult.foundAtIndex!)
+      ) {
+        wrongClaims.push(
+          `index ${claimedIndices[0]} is not the correct location for target ${ps.target}`
+        );
+      }
+    }
+  } else {
+    const claimsPresent =
+      /\b(found\s+at|target\s+found|is\s+present|is\s+found)\b/i.test(lower) &&
+      !/\bnot\s+(found|present)\b/i.test(lower);
+    if (claimsPresent) {
+      wrongClaims.push(
+        `you stated target ${ps.target} was found, which is wrong for [${ps.array.join(", ")}]`
+      );
+    }
+  }
+
+  const midMatches = Array.from(
+    lower.matchAll(/\bmid\s*(?:is|=|:)\s*(-?\d+)/gi)
+  ).map((m) => Number(m[1]));
+  if (midMatches.length > 0 && !midMatches.includes(firstStep.mid)) {
+    wrongClaims.push(
+      `your first mid = ${midMatches[0]} is incorrect for low = 0 and high = ${maxIdx}`
+    );
+  }
+
+  const countMatches = Array.from(
+    lower.matchAll(
+      /\b(\d+)\s*(?:middle\s*)?(?:elements?|steps?|iterations?|comparisons?|inspections?)\b/gi
+    )
+  ).map((m) => Number(m[1]));
+  if (
+    countMatches.length > 0 &&
+    !countMatches.includes(ps.finalResult.middleElementsInspected)
+  ) {
+    wrongClaims.push(
+      `checking ${countMatches[0]} middle element${countMatches[0] === 1 ? "" : "s"} is incorrect`
+    );
   }
 
   const hasInitBounds =
@@ -389,6 +463,18 @@ export function runRuleBasedFallback(
 
   const gapText = missingParts.slice(0, 2).join(" and ");
 
+  if (wrongClaims.length > 0) {
+    return {
+      classification: "INCORRECT",
+      detectedGap: wrongClaims[0],
+      tutorMessage: `Your answer is incorrect — ${wrongClaims[0]}.\n\n${progressiveHint}`,
+      summaryExplanation: `Assigned Getting Started because the submitted trace contained an error (${wrongClaims[0]}).`,
+      nextStep: CONCEPT_CARD.extensions.boundaryUpdates,
+      demonstratedCheckpoints: demonstrated,
+      isFallback: true,
+    };
+  }
+
   if (state.turnCount === 0 && !state.clarificationUsed && text.length < 40) {
     return {
       classification: "MISSING_INFO",
@@ -402,18 +488,10 @@ export function runRuleBasedFallback(
     };
   }
 
-  const nextHint = computeNextHintNumber(state);
-  const dirStep =
-    ps.target > firstStep.arrayMid
-      ? `update low = mid + 1 (keeping high = ${maxIdx})`
-      : `update high = mid - 1 (keeping low = 0)`;
   return {
     classification: "PARTIAL",
     detectedGap: gapText || "Incomplete boundary updates and mid iterations",
-    tutorMessage:
-      nextHint === 1
-        ? `Hint 1: Initialise low = 0 and high = ${maxIdx}, compute the first middle index using mid = floor((low + high) / 2), and state array[mid] and how you compare it with ${ps.target}.`
-        : `Hint 2: Since ${ps.target} compares to ${firstStep.arrayMid} at index ${firstStep.mid}, ${dirStep}. Next, compute mid for that narrowed range step by step, and state both the final outcome and total middle elements inspected.`,
+    tutorMessage: `Partially right, but your trace is still incomplete — you are missing ${gapText || "key boundary updates"}.\n\n${progressiveHint}`,
     summaryExplanation: `Assigned Getting Started because the trace was still missing ${gapText || "key boundary updates"}.`,
     nextStep: CONCEPT_CARD.extensions.boundaryUpdates,
     demonstratedCheckpoints: demonstrated,
