@@ -378,7 +378,11 @@ export default function TutorWorkspace({
       >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/30">
+            <div className="animate-gradient-flow relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 via-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/30">
+              <span
+                aria-hidden="true"
+                className="absolute -inset-0.5 rounded-xl bg-gradient-to-r from-cyan-400 to-violet-500 opacity-35 blur-xs animate-pulse"
+              />
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
@@ -387,7 +391,7 @@ export default function TutorWorkspace({
                 strokeWidth="2.2"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="h-5 w-5"
+                className="relative h-5 w-5"
                 aria-hidden="true"
               >
                 <circle cx="11" cy="11" r="7" />
@@ -549,7 +553,7 @@ export default function TutorWorkspace({
         <aside className="space-y-5 lg:col-span-5">
           <section
             aria-label="Practice Problem"
-            className={`rounded-2xl border p-5 transition-colors ${cardSurface}`}
+            className={`animate-fade-slide-up rounded-2xl border p-5 transition-colors ${cardSurface}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -565,11 +569,15 @@ export default function TutorWorkspace({
                 </h2>
               </div>
 
-              <div className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 px-3.5 py-1.5 text-sm font-bold text-white shadow-md shadow-indigo-500/25">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-cyan-100">
+              <div className="animate-gradient-flow relative inline-flex items-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-cyan-500 via-indigo-600 to-violet-600 px-3.5 py-1.5 text-sm font-bold text-white shadow-md shadow-indigo-500/25">
+                <span
+                  aria-hidden="true"
+                  className="animate-shimmer-sweep pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                />
+                <span className="relative text-[11px] font-semibold uppercase tracking-wider text-cyan-100">
                   Target
                 </span>
-                <span className="font-mono text-base">
+                <span className="relative font-mono text-base">
                   {CONCEPT_CARD.practiceProblem.target}
                 </span>
               </div>
@@ -703,17 +711,17 @@ export default function TutorWorkspace({
                     </span>
                     <div className="mt-1 flex min-h-[15px] flex-wrap justify-center gap-0.5">
                       {isL && (
-                        <span className="rounded bg-cyan-500 px-1 text-[9px] font-bold text-slate-950">
+                        <span className="animate-pop-in rounded bg-cyan-500 px-1 text-[9px] font-bold text-slate-950">
                           L
                         </span>
                       )}
                       {isM && (
-                        <span className="rounded bg-amber-400 px-1 text-[9px] font-bold text-slate-950">
+                        <span className="animate-pop-in rounded bg-amber-400 px-1 text-[9px] font-bold text-slate-950">
                           M
                         </span>
                       )}
                       {isH && (
-                        <span className="rounded bg-violet-500 px-1 text-[9px] font-bold text-white">
+                        <span className="animate-pop-in rounded bg-violet-500 px-1 text-[9px] font-bold text-white">
                           H
                         </span>
                       )}
@@ -722,6 +730,32 @@ export default function TutorWorkspace({
                 );
               })}
             </div>
+
+            {hasRangePins && (
+              <div className="mt-2.5 space-y-1">
+                <div
+                  className={`relative h-1.5 w-full overflow-hidden rounded-full ${
+                    darkMode ? "bg-white/10" : "bg-slate-200"
+                  }`}
+                >
+                  <div
+                    className="animate-gradient-flow absolute top-0 bottom-0 rounded-full bg-gradient-to-r from-cyan-400 via-indigo-500 to-violet-500 transition-all duration-300 ease-out"
+                    style={{
+                      left: `${(pinLow! / CONCEPT_CARD.practiceProblem.array.length) * 100}%`,
+                      width: `${((pinHigh! - pinLow! + 1) / CONCEPT_CARD.practiceProblem.array.length) * 100}%`,
+                    }}
+                  />
+                </div>
+                <p
+                  className={`text-[10px] font-mono ${
+                    darkMode ? "text-cyan-300/80" : "text-indigo-700"
+                  }`}
+                >
+                  Marked search range: [{pinLow}..{pinHigh}] (
+                  {pinHigh! - pinLow! + 1} elements)
+                </p>
+              </div>
+            )}
 
             {/* Required Points */}
             <div
@@ -766,7 +800,7 @@ export default function TutorWorkspace({
           {/* Concept Card with Tab Switcher */}
           <section
             aria-label="Concept Card"
-            className={`rounded-2xl border p-5 transition-colors ${cardSurface}`}
+            className={`animate-fade-slide-up [animation-delay:80ms] rounded-2xl border p-5 transition-colors ${cardSurface}`}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -923,7 +957,7 @@ export default function TutorWorkspace({
           ) : (
             <section
               aria-label="Tutoring Session"
-              className={`flex flex-col overflow-hidden rounded-2xl border transition-colors ${cardSurface}`}
+              className={`animate-fade-slide-up [animation-delay:120ms] flex flex-col overflow-hidden rounded-2xl border transition-colors ${cardSurface}`}
             >
               {/* Live Rule Meter + Visual Turn Progress + Run Timer */}
               <div
@@ -1141,18 +1175,22 @@ export default function TutorWorkspace({
                 })}
 
                 {isLoading && (
-                  <div className="flex items-start gap-3">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-indigo-600 text-xs font-bold text-white">
+                  <div className="animate-fade-slide-up flex items-start gap-3">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-indigo-600 text-xs font-bold text-white shadow-sm">
                       AI
                     </div>
                     <div
-                      className={`inline-flex items-center gap-2.5 rounded-2xl rounded-tl-sm border px-4 py-3 text-sm ${
+                      className={`inline-flex items-center gap-3 rounded-2xl rounded-tl-sm border px-4 py-3 text-sm ${
                         darkMode
                           ? "border-cyan-500/25 bg-slate-950/70 text-cyan-200"
                           : "border-slate-200 bg-slate-50 text-slate-600"
                       }`}
                     >
-                      <span className="h-2 w-2 rounded-full bg-cyan-400 animate-ping" />
+                      <span className="flex items-center gap-1" aria-hidden="true">
+                        <span className="animate-typing-dot h-1.5 w-1.5 rounded-full bg-cyan-400" />
+                        <span className="animate-typing-dot h-1.5 w-1.5 rounded-full bg-indigo-400 [animation-delay:180ms]" />
+                        <span className="animate-typing-dot h-1.5 w-1.5 rounded-full bg-violet-400 [animation-delay:360ms]" />
+                      </span>
                       <span>
                         Evaluating your reasoning against the Concept Card...
                       </span>
@@ -1474,9 +1512,15 @@ export default function TutorWorkspace({
                       type="button"
                       onClick={() => void submitAction("SUBMIT")}
                       disabled={isLoading || isCompleted}
-                      className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-indigo-600 px-5 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:opacity-50"
+                      className="animate-gradient-flow relative inline-flex items-center gap-2 overflow-hidden rounded-xl bg-gradient-to-r from-cyan-500 via-indigo-600 to-violet-600 px-5 py-2 text-sm font-semibold text-white shadow-md shadow-indigo-500/25 transition hover:brightness-110 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-cyan-400/40 disabled:opacity-50"
                     >
-                      {isLoading ? "Evaluating..." : "Submit Attempt"}
+                      <span
+                        aria-hidden="true"
+                        className="animate-shimmer-sweep pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                      />
+                      <span className="relative">
+                        {isLoading ? "Evaluating..." : "Submit Attempt"}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -1495,7 +1539,7 @@ export default function TutorWorkspace({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
         >
           <div
-            className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl space-y-4 ${
+            className={`animate-pop-in w-full max-w-lg rounded-2xl border p-6 shadow-2xl space-y-4 ${
               darkMode
                 ? "border-white/15 bg-slate-900 text-slate-100"
                 : "border-slate-200 bg-white text-slate-900"

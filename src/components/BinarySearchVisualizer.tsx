@@ -33,6 +33,9 @@ export default function BinarySearchVisualizer({
   }, [isPlaying, trace.length]);
 
   const isFound = current.arrayMid === target;
+  const rangeLeftPct = (current.low / array.length) * 100;
+  const rangeWidthPct =
+    ((current.high - current.low + 1) / array.length) * 100;
 
   return (
     <div
@@ -65,13 +68,17 @@ export default function BinarySearchVisualizer({
               }
               setIsPlaying((p) => !p);
             }}
-            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition active:scale-95 ${
               dark
                 ? "bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/30 hover:bg-cyan-500/30"
                 : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"
             }`}
           >
-            {isPlaying ? "Pause" : stepIdx === trace.length - 1 ? "Replay" : "Auto Play"}
+            {isPlaying
+              ? "Pause"
+              : stepIdx === trace.length - 1
+                ? "Replay"
+                : "Auto Play"}
           </button>
 
           {trace.map((step, idx) => (
@@ -82,7 +89,7 @@ export default function BinarySearchVisualizer({
                 setIsPlaying(false);
                 setStepIdx(idx);
               }}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+              className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition active:scale-95 ${
                 stepIdx === idx
                   ? dark
                     ? "bg-indigo-500 text-white shadow-sm"
@@ -109,26 +116,26 @@ export default function BinarySearchVisualizer({
           let cellClass = "";
           if (isMid && isFound) {
             cellClass = dark
-              ? "border-emerald-400 bg-emerald-500/20 text-emerald-200 ring-2 ring-emerald-400/40 scale-[1.03]"
-              : "border-emerald-500 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-400/40 scale-[1.03]";
+              ? "border-emerald-400 bg-emerald-500/25 text-emerald-100 ring-2 ring-emerald-400/50 scale-[1.05] shadow-lg shadow-emerald-500/20"
+              : "border-emerald-500 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-400/40 scale-[1.05]";
           } else if (isMid) {
             cellClass = dark
-              ? "border-amber-400 bg-amber-500/20 text-amber-200 ring-2 ring-amber-400/35 scale-[1.03]"
-              : "border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-400/40 scale-[1.03]";
+              ? "border-amber-400 bg-amber-500/20 text-amber-200 ring-2 ring-amber-400/40 scale-[1.04] shadow-md shadow-amber-500/15"
+              : "border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-400/40 scale-[1.04]";
           } else if (inRange) {
             cellClass = dark
               ? "border-cyan-500/40 bg-slate-900 text-slate-100"
               : "border-indigo-300 bg-indigo-50/40 text-slate-900";
           } else {
             cellClass = dark
-              ? "border-slate-800 bg-slate-950/40 text-slate-600 opacity-45"
-              : "border-slate-200 bg-slate-100/70 text-slate-400 opacity-50";
+              ? "border-slate-800 bg-slate-950/40 text-slate-600 opacity-40 scale-[0.96]"
+              : "border-slate-200 bg-slate-100/70 text-slate-400 opacity-45 scale-[0.96]";
           }
 
           return (
             <div
               key={idx}
-              className={`flex flex-col items-center rounded-xl border py-2 transition-all duration-300 ${cellClass}`}
+              className={`flex flex-col items-center rounded-xl border py-2 transition-all duration-500 ${cellClass}`}
             >
               <span
                 className={`font-mono text-sm font-bold ${
@@ -141,12 +148,12 @@ export default function BinarySearchVisualizer({
                 idx {idx}
               </span>
 
-              <div className="mt-1 flex flex-wrap justify-center gap-0.5 min-h-[16px]">
+              <div className="mt-1 flex min-h-[16px] flex-wrap justify-center gap-0.5">
                 {isLow && (
                   <span
-                    className={`rounded px-1 text-[9px] font-bold uppercase ${
+                    className={`animate-pop-in rounded px-1 text-[9px] font-bold uppercase ${
                       dark
-                        ? "bg-cyan-500/25 text-cyan-300"
+                        ? "bg-cyan-500/30 text-cyan-200"
                         : "bg-indigo-100 text-indigo-700"
                     }`}
                   >
@@ -155,10 +162,10 @@ export default function BinarySearchVisualizer({
                 )}
                 {isMid && (
                   <span
-                    className={`rounded px-1 text-[9px] font-bold uppercase ${
+                    className={`animate-pop-in rounded px-1 text-[9px] font-bold uppercase ${
                       isFound
                         ? "bg-emerald-500 text-white"
-                        : "bg-amber-500 text-slate-950"
+                        : "bg-amber-400 text-slate-950"
                     }`}
                   >
                     M
@@ -166,9 +173,9 @@ export default function BinarySearchVisualizer({
                 )}
                 {isHigh && (
                   <span
-                    className={`rounded px-1 text-[9px] font-bold uppercase ${
+                    className={`animate-pop-in rounded px-1 text-[9px] font-bold uppercase ${
                       dark
-                        ? "bg-violet-500/25 text-violet-300"
+                        ? "bg-violet-500/30 text-violet-200"
                         : "bg-violet-100 text-violet-700"
                     }`}
                   >
@@ -181,9 +188,33 @@ export default function BinarySearchVisualizer({
         })}
       </div>
 
+      {/* Sliding Active Range Window Bar */}
+      <div className="mt-3 space-y-1">
+        <div
+          className={`relative h-2 w-full overflow-hidden rounded-full ${
+            dark ? "bg-slate-800/80" : "bg-slate-200"
+          }`}
+        >
+          <div
+            className="animate-gradient-flow absolute top-0 bottom-0 rounded-full bg-gradient-to-r from-cyan-400 via-indigo-500 to-emerald-400 transition-all duration-500 ease-out"
+            style={{
+              left: `${rangeLeftPct}%`,
+              width: `${rangeWidthPct}%`,
+            }}
+          />
+        </div>
+        <div className="flex justify-between text-[10px] font-mono opacity-65">
+          <span>
+            Active window: [{current.low}..{current.high}] (
+            {current.high - current.low + 1} of {array.length} elements)
+          </span>
+          <span>{Math.round(rangeWidthPct)}% remaining</span>
+        </div>
+      </div>
+
       {/* Formula & Decision Callout */}
       <div
-        className={`mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-xs ${
+        className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-xs ${
           dark
             ? "bg-slate-900/90 text-slate-300 ring-1 ring-white/10"
             : "bg-slate-50 text-slate-700 ring-1 ring-slate-200"
