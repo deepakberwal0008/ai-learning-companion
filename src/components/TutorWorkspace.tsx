@@ -190,13 +190,28 @@ export default function TutorWorkspace({
   const [showVisualizer, setShowVisualizer] = useState(true);
   const [copiedSummary, setCopiedSummary] = useState(false);
 
-  const feedEndRef = useRef<HTMLDivElement | null>(null);
+  const feedContainerRef = useRef<HTMLDivElement | null>(null);
   const isCompleted = runState.status === "COMPLETED";
   const maxAllowedHints = runState.clarificationUsed ? 1 : 2;
 
   useEffect(() => {
-    feedEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [runState.history.length, summary]);
+    const container = feedContainerRef.current;
+    if (!container) return;
+    if (runState.history.length === 0 && !isLoading) return;
+    // Scroll only inside the chat container (never shift the outer page viewport)
+    if (!isCompleted) {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: "smooth",
+      });
+    } else {
+      // On completion, smoothly reveal the top of the latest tutor response / summary
+      container.scrollTo({
+        top: Math.max(0, container.scrollHeight - container.clientHeight),
+        behavior: "smooth",
+      });
+    }
+  }, [runState.history.length, isLoading, isCompleted]);
 
   useEffect(() => {
     if (isCompleted) return;
@@ -1323,7 +1338,14 @@ export default function TutorWorkspace({
                 )}
 
                 {/* Conversation Feed */}
-                <div className="flex-1 space-y-4 overflow-y-auto p-5 sm:p-6 max-h-[580px] min-h-[340px]">
+                <div
+                  ref={feedContainerRef}
+                  className={`flex-1 space-y-4 p-5 sm:p-6 min-h-[340px] ${
+                    isCompleted
+                      ? "overflow-visible"
+                      : "max-h-[540px] overflow-y-auto"
+                  }`}
+                >
                   {/* Initial Tutor Greeting */}
                   <div className="flex items-start gap-3">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-indigo-600 text-xs font-bold text-white shadow-sm">
@@ -1510,33 +1532,6 @@ export default function TutorWorkspace({
                         </div>
                       )}
 
-                      {/* Post-Run Interactive Visual Playback */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span
-                            className={`text-xs font-bold uppercase tracking-wider ${darkMode ? "text-cyan-300" : "text-indigo-700"
-                              }`}
-                          >
-                            Visual Step-by-Step Replay
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setShowVisualizer((v) => !v)}
-                            className={`text-xs font-semibold ${darkMode
-                                ? "text-slate-300 hover:text-white"
-                                : "text-slate-600 hover:text-slate-900"
-                              }`}
-                          >
-                            {showVisualizer
-                              ? "Hide visualizer"
-                              : "Show visualizer"}
-                          </button>
-                        </div>
-                        {showVisualizer && (
-                          <BinarySearchVisualizer dark={darkMode} />
-                        )}
-                      </div>
-
                       {summary.revealWorkedSolution && (
                         <div
                           className={`overflow-x-auto rounded-xl border p-4 ${darkMode
@@ -1614,6 +1609,33 @@ export default function TutorWorkspace({
                         </div>
                       )}
 
+                      {/* Post-Run Interactive Visual Playback */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span
+                            className={`text-xs font-bold uppercase tracking-wider ${darkMode ? "text-cyan-300" : "text-indigo-700"
+                              }`}
+                          >
+                            Visual Step-by-Step Replay
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowVisualizer((v) => !v)}
+                            className={`text-xs font-semibold ${darkMode
+                                ? "text-slate-300 hover:text-white"
+                                : "text-slate-600 hover:text-slate-900"
+                              }`}
+                          >
+                            {showVisualizer
+                              ? "Hide visualizer"
+                              : "Show visualizer"}
+                          </button>
+                        </div>
+                        {showVisualizer && (
+                          <BinarySearchVisualizer dark={darkMode} />
+                        )}
+                      </div>
+
                       <div
                         className={`rounded-xl border p-4 ${darkMode
                             ? "border-indigo-400/25 bg-indigo-500/10"
@@ -1656,8 +1678,6 @@ export default function TutorWorkspace({
                       </div>
                     </div>
                   )}
-
-                  <div ref={feedEndRef} />
                 </div>
 
                 {/* Input Composer */}
