@@ -235,6 +235,27 @@
   }
 }
 
+@keyframes spin3dCrystal {
+  0% {
+    transform: rotateX(14deg) rotateY(0deg) rotateZ(0deg);
+  }
+  50% {
+    transform: rotateX(-14deg) rotateY(180deg) rotateZ(8deg);
+  }
+  100% {
+    transform: rotateX(14deg) rotateY(360deg) rotateZ(0deg);
+  }
+}
+
+@keyframes spin3dHelixRung {
+  0% {
+    transform: rotateY(0deg);
+  }
+  100% {
+    transform: rotateY(360deg);
+  }
+}
+
 .animate-orbit-a {
   animation: orbitA 13s ease-in-out infinite;
 }
@@ -322,6 +343,16 @@
   animation: codeActiveScan 3.4s ease-in-out infinite;
 }
 
+.animate-spin-3d-crystal {
+  transform-style: preserve-3d;
+  animation: spin3dCrystal 9s linear infinite;
+}
+
+.animate-spin-3d-helix {
+  transform-style: preserve-3d;
+  animation: spin3dHelixRung 5s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bg-dot-grid,
   .animate-orbit-a,
@@ -341,7 +372,9 @@
   .animate-spin-3d-pyramid,
   .animate-float-3d-card-a,
   .animate-float-3d-card-b,
-  .animate-code-scan {
+  .animate-code-scan,
+  .animate-spin-3d-crystal,
+  .animate-spin-3d-helix {
     animation: none !important;
   }
 }

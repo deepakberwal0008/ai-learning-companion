@@ -4,7 +4,7 @@ interface Floating3DShapesProps {
   dark?: boolean;
 }
 
-function Cube3D({
+export function Cube3D({
   size = 56,
   half = 28,
   dark = true,
@@ -87,7 +87,7 @@ function Cube3D({
   );
 }
 
-function GyroSquares3D({ dark = true }: { dark?: boolean }) {
+export function GyroSquares3D({ dark = true }: { dark?: boolean }) {
   const outerBorder = dark
     ? "border-indigo-400/60 bg-indigo-500/10 shadow-[0_0_16px_rgba(99,102,241,0.2)]"
     : "border-indigo-500/45 bg-indigo-500/10";
@@ -118,7 +118,7 @@ function GyroSquares3D({ dark = true }: { dark?: boolean }) {
   );
 }
 
-function Pyramid3D({ dark = true }: { dark?: boolean }) {
+export function Pyramid3D({ dark = true }: { dark?: boolean }) {
   const stroke = dark ? "rgba(56, 189, 248, 0.72)" : "rgba(79, 70, 229, 0.55)";
   const fill = dark ? "rgba(56, 189, 248, 0.1)" : "rgba(99, 102, 241, 0.08)";
   const baseClass = dark
@@ -160,7 +160,7 @@ function Pyramid3D({ dark = true }: { dark?: boolean }) {
   );
 }
 
-function OrbitalRings3D({ dark = true }: { dark?: boolean }) {
+export function OrbitalRings3D({ dark = true }: { dark?: boolean }) {
   const ring1 = dark
     ? "border-violet-400/55 shadow-[0_0_12px_rgba(167,139,250,0.2)]"
     : "border-violet-500/40";
@@ -196,7 +196,125 @@ function OrbitalRings3D({ dark = true }: { dark?: boolean }) {
   );
 }
 
-function CodeHoloCard3D({
+export function Crystal3D({ dark = true }: { dark?: boolean }) {
+  const stroke = dark
+    ? "rgba(167, 139, 250, 0.78)"
+    : "rgba(99, 102, 241, 0.6)";
+  const fillTop = dark
+    ? "rgba(167, 139, 250, 0.14)"
+    : "rgba(99, 102, 241, 0.1)";
+  const fillBot = dark
+    ? "rgba(34, 211, 238, 0.12)"
+    : "rgba(14, 165, 233, 0.1)";
+  const angles = [0, 90, 180, 270];
+
+  return (
+    <div className="scene-3d flex h-20 w-20 items-center justify-center">
+      <div className="preserve-3d animate-spin-3d-crystal relative h-12 w-12">
+        {angles.map((deg) => (
+          <div
+            key={`top-${deg}`}
+            className="absolute inset-0 origin-bottom"
+            style={{
+              transform: `translateY(-14px) rotateY(${deg}deg) translateZ(20px) rotateX(32deg)`,
+            }}
+          >
+            <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible">
+              <polygon
+                points="50,5 4,96 96,96"
+                fill={fillTop}
+                stroke={stroke}
+                strokeWidth="3.5"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        ))}
+        {angles.map((deg) => (
+          <div
+            key={`bot-${deg}`}
+            className="absolute inset-0 origin-top"
+            style={{
+              transform: `translateY(34px) rotateY(${deg}deg) translateZ(20px) rotateX(-32deg)`,
+            }}
+          >
+            <svg viewBox="0 0 100 100" className="h-full w-full overflow-visible">
+              <polygon
+                points="4,4 96,4 50,95"
+                fill={fillBot}
+                stroke={dark ? "rgba(34, 211, 238, 0.75)" : "rgba(14, 165, 233, 0.6)"}
+                strokeWidth="3.5"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function Helix3D({ dark = true }: { dark?: boolean }) {
+  const rungs = [0, 1, 2, 3, 4, 5];
+  return (
+    <div className="scene-3d flex h-20 w-16 flex-col items-center justify-center gap-1.5">
+      {rungs.map((idx) => (
+        <div
+          key={idx}
+          className="preserve-3d animate-spin-3d-helix relative flex h-2 w-12 items-center justify-between"
+          style={{ animationDelay: `${-idx * 0.45}s` }}
+        >
+          <span
+            className={`h-2 w-2 rounded-full ${
+              dark
+                ? "bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]"
+                : "bg-indigo-600"
+            }`}
+            style={{ transform: "translateZ(6px)" }}
+          />
+          <span
+            className={`h-[1.5px] flex-1 mx-0.5 ${
+              dark ? "bg-indigo-400/45" : "bg-indigo-300"
+            }`}
+          />
+          <span
+            className={`h-2 w-2 rounded-full ${
+              dark
+                ? "bg-violet-400 shadow-[0_0_8px_rgba(167,139,250,0.8)]"
+                : "bg-violet-600"
+            }`}
+            style={{ transform: "translateZ(-6px)" }}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function HexPrism3D({ dark = true }: { dark?: boolean }) {
+  const faces = [0, 60, 120, 180, 240, 300];
+  return (
+    <div className="scene-3d flex h-20 w-20 items-center justify-center">
+      <div className="preserve-3d animate-spin-3d-pyramid relative h-10 w-8">
+        {faces.map((deg) => (
+          <div
+            key={deg}
+            className={`absolute inset-0 rounded-xs border-[1.5px] ${
+              dark
+                ? "border-emerald-400/60 bg-emerald-500/12 shadow-[0_0_10px_rgba(16,185,129,0.2)]"
+                : "border-emerald-600/45 bg-emerald-500/10"
+            }`}
+            style={{
+              transform: `rotateY(${deg}deg) translateZ(22px)`,
+            }}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function CodeHoloCard3D({
   lang,
   badge,
   lines,
@@ -300,20 +418,20 @@ function CodeHoloCard3D({
   );
 }
 
-const HOLO_HTML_LINES = [
+export const HOLO_HTML_LINES = [
   `<div class="cube">`,
   `  <face z="28" />`,
   `</div>`,
 ];
 
-const HOLO_CSS_LINES = [
+export const HOLO_CSS_LINES = [
   `.cube {`,
   `  perspective:720;`,
   `  rotate: 360deg;`,
   `}`,
 ];
 
-const HOLO_JS_LINES = [
+export const HOLO_JS_LINES = [
   `function mid(l,h){`,
   `  return (l+h)>>1;`,
   `}`,
@@ -323,7 +441,7 @@ export function Floating3DSideShapes({ dark = true }: Floating3DShapesProps) {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[1] hidden overflow-hidden md:block"
+      className="pointer-events-none fixed inset-0 z-[1] hidden overflow-hidden 2xl:block"
     >
       {/* Left Side Top: 3D Rotating Double Cube */}
       <div className="animate-float-token absolute top-24 left-3 xl:left-7 opacity-80">
