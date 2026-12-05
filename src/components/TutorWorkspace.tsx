@@ -6,6 +6,10 @@ import ActivityDashboard, {
 } from "@/components/ActivityDashboard";
 import BinarySearchVisualizer from "@/components/BinarySearchVisualizer";
 import CodeSandboxStretch from "@/components/CodeSandboxStretch";
+import {
+  Compact3DGeometryStrip,
+  Floating3DSideShapes,
+} from "@/components/Floating3DShapes";
 import StudySpace from "@/components/StudySpace";
 import { CONCEPT_CARD } from "@/lib/conceptCard";
 import type {
@@ -483,6 +487,9 @@ export default function TutorWorkspace({
         </div>
       )}
 
+      {/* 3D Rotating Geometric Side Elements (Cube, Nested Squares, Pyramid, Orbit) */}
+      <Floating3DSideShapes dark={darkMode} />
+
       {/* Top Glass Header */}
       <header
         className={`sticky top-0 z-20 border-b backdrop-blur-xl transition-colors ${
@@ -713,7 +720,7 @@ export default function TutorWorkspace({
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:items-start">
+      <main className="relative z-10 mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:grid-cols-12 lg:items-start">
         {/* LEFT COLUMN: Practice Problem + Interactive Pointer Workbench + Concept Card */}
         <aside className="space-y-5 lg:col-span-5">
           <section
@@ -1159,6 +1166,8 @@ export default function TutorWorkspace({
               </div>
             )}
           </section>
+
+          <Compact3DGeometryStrip dark={darkMode} />
         </aside>
 
         {/* RIGHT COLUMN: AI Tutor, Study Space, Activity Dashboard, OR Code Sandbox */}

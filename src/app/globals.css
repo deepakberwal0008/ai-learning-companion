@@ -161,6 +161,51 @@
   }
 }
 
+@keyframes spin3dCube {
+  0% {
+    transform: rotateX(18deg) rotateY(0deg) rotateZ(0deg);
+  }
+  50% {
+    transform: rotateX(198deg) rotateY(180deg) rotateZ(12deg);
+  }
+  100% {
+    transform: rotateX(378deg) rotateY(360deg) rotateZ(0deg);
+  }
+}
+
+@keyframes spin3dCubeReverse {
+  0% {
+    transform: rotateX(-22deg) rotateY(360deg) rotateZ(8deg);
+  }
+  50% {
+    transform: rotateX(158deg) rotateY(180deg) rotateZ(-8deg);
+  }
+  100% {
+    transform: rotateX(338deg) rotateY(0deg) rotateZ(8deg);
+  }
+}
+
+@keyframes spin3dGyro {
+  0% {
+    transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg);
+  }
+  100% {
+    transform: rotateX(360deg) rotateY(720deg) rotateZ(360deg);
+  }
+}
+
+@keyframes spin3dPyramid {
+  0% {
+    transform: rotateX(-16deg) rotateY(0deg);
+  }
+  50% {
+    transform: rotateX(-24deg) rotateY(180deg);
+  }
+  100% {
+    transform: rotateX(-16deg) rotateY(360deg);
+  }
+}
+
 .animate-orbit-a {
   animation: orbitA 13s ease-in-out infinite;
 }
@@ -206,6 +251,34 @@
   animation: shimmerSweep 2.2s ease-in-out infinite;
 }
 
+.scene-3d {
+  perspective: 720px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.animate-spin-3d-cube {
+  transform-style: preserve-3d;
+  animation: spin3dCube 14s linear infinite;
+}
+
+.animate-spin-3d-cube-reverse {
+  transform-style: preserve-3d;
+  animation: spin3dCubeReverse 11s linear infinite;
+}
+
+.animate-spin-3d-gyro {
+  transform-style: preserve-3d;
+  animation: spin3dGyro 16s linear infinite;
+}
+
+.animate-spin-3d-pyramid {
+  transform-style: preserve-3d;
+  animation: spin3dPyramid 12s linear infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bg-dot-grid,
   .animate-orbit-a,
@@ -218,7 +291,11 @@
   .animate-pop-in,
   .animate-gradient-flow,
   .animate-typing-dot,
-  .animate-shimmer-sweep {
+  .animate-shimmer-sweep,
+  .animate-spin-3d-cube,
+  .animate-spin-3d-cube-reverse,
+  .animate-spin-3d-gyro,
+  .animate-spin-3d-pyramid {
     animation: none !important;
   }
 }
