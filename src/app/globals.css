@@ -12,9 +12,9 @@
 }
 
 .bg-dot-grid {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(56, 189, 248, 0.22) 1px, transparent 1px);
   background-size: 24px 24px;
-  animation: gridDrift 28s linear infinite;
+  animation: gridDrift 16s linear infinite;
 }
 
 @keyframes gridDrift {
@@ -26,15 +26,84 @@
   }
 }
 
-@keyframes floatSlow {
+@keyframes orbitA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  25% {
+    transform: translate3d(60px, 30px, 0) scale(1.1);
+  }
+  50% {
+    transform: translate3d(20px, -40px, 0) scale(0.95);
+  }
+  75% {
+    transform: translate3d(-50px, 20px, 0) scale(1.06);
+  }
+}
+
+@keyframes orbitB {
   0%, 100% {
     transform: translate3d(0, 0, 0) scale(1);
   }
   33% {
-    transform: translate3d(28px, -18px, 0) scale(1.06);
+    transform: translate3d(-65px, -30px, 0) scale(1.12);
   }
   66% {
-    transform: translate3d(-18px, 16px, 0) scale(0.97);
+    transform: translate3d(45px, 35px, 0) scale(0.94);
+  }
+}
+
+@keyframes floatToken {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -18px, 0) rotate(2deg);
+  }
+}
+
+@keyframes scanSweep {
+  0% {
+    transform: translateX(-140%);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(340%);
+    opacity: 0;
+  }
+}
+
+@keyframes borderSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes halvingDemo {
+  0%, 15% {
+    left: 0%;
+    width: 100%;
+  }
+  38%, 52% {
+    left: 50%;
+    width: 50%;
+  }
+  75%, 88% {
+    left: 50%;
+    width: 22%;
+  }
+  100% {
+    left: 0%;
+    width: 100%;
   }
 }
 
@@ -52,10 +121,10 @@
 @keyframes popIn {
   0% {
     opacity: 0;
-    transform: scale(0.88);
+    transform: scale(0.85);
   }
   70% {
-    transform: scale(1.03);
+    transform: scale(1.04);
   }
   100% {
     opacity: 1;
@@ -78,7 +147,7 @@
     opacity: 0.45;
   }
   30% {
-    transform: translateY(-4px);
+    transform: translateY(-5px);
     opacity: 1;
   }
 }
@@ -88,12 +157,32 @@
     transform: translateX(-120%);
   }
   100% {
-    transform: translateX(220%);
+    transform: translateX(240%);
   }
 }
 
-.animate-float-slow {
-  animation: floatSlow 14s ease-in-out infinite;
+.animate-orbit-a {
+  animation: orbitA 13s ease-in-out infinite;
+}
+
+.animate-orbit-b {
+  animation: orbitB 16s ease-in-out infinite;
+}
+
+.animate-float-token {
+  animation: floatToken 6s ease-in-out infinite;
+}
+
+.animate-scan-sweep {
+  animation: scanSweep 4.2s ease-in-out infinite;
+}
+
+.animate-border-spin {
+  animation: borderSpin 8s linear infinite;
+}
+
+.animate-halving-demo {
+  animation: halvingDemo 5.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 .animate-fade-slide-up {
@@ -106,20 +195,25 @@
 
 .animate-gradient-flow {
   background-size: 200% 200%;
-  animation: gradientFlow 5s ease infinite;
+  animation: gradientFlow 4s ease infinite;
 }
 
 .animate-typing-dot {
-  animation: typingWave 1.2s ease-in-out infinite;
+  animation: typingWave 1.1s ease-in-out infinite;
 }
 
 .animate-shimmer-sweep {
-  animation: shimmerSweep 2.4s ease-in-out infinite;
+  animation: shimmerSweep 2.2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .bg-dot-grid,
-  .animate-float-slow,
+  .animate-orbit-a,
+  .animate-orbit-b,
+  .animate-float-token,
+  .animate-scan-sweep,
+  .animate-border-spin,
+  .animate-halving-demo,
   .animate-fade-slide-up,
   .animate-pop-in,
   .animate-gradient-flow,
