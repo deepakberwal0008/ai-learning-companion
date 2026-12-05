@@ -5,6 +5,7 @@ import BinarySearchVisualizer from "@/components/BinarySearchVisualizer";
 import CodeSandboxStretch from "@/components/CodeSandboxStretch";
 import { CONCEPT_CARD } from "@/lib/conceptCard";
 import type {
+  CheckpointId,
   HistoryEntry,
   TutorTag,
   UnderstandingLabel,
@@ -17,8 +18,19 @@ export interface ClientRunState {
   clarificationUsed: boolean;
   status: "ACTIVE" | "COMPLETED";
   label: UnderstandingLabel | null;
+  demonstratedCheckpoints?: CheckpointId[];
+  lastClassification?: string | null;
+  lastRuleDecision?: string | null;
   history: HistoryEntry[];
 }
+
+const CHECKPOINT_LABELS: Array<{ id: CheckpointId; short: string }> = [
+  { id: "SORTED_INPUT", short: "Sorted Input" },
+  { id: "MID_FORMULA", short: "Mid Formula" },
+  { id: "HALF_ELIMINATION", short: "Half Elimination" },
+  { id: "BOUNDARY_UPDATES", short: "Low/High Updates" },
+  { id: "TERMINATION", short: "Termination" },
+];
 
 interface TutorWorkspaceProps {
   initialStateToken: string;
@@ -87,6 +99,7 @@ export default function TutorWorkspace({
     "notes"
   );
   const [showArchitectureModal, setShowArchitectureModal] = useState(false);
+  const [showInspector, setShowInspector] = useState(false);
 
   // Interactive Pointer Workbench (user-controlled, zero spoilers)
   const [pointerBrush, setPointerBrush] = useState<"low" | "mid" | "high">(
@@ -462,6 +475,30 @@ export default function TutorWorkspace({
                 Code Sandbox
               </button>
             </div>
+
+            {/* AI Inspector (Judge Telemetry) Toggle */}
+            <button
+              type="button"
+              onClick={() => setShowInspector((v) => !v)}
+              aria-pressed={showInspector}
+              title="Toggle live AI classification, rule guard, and checkpoint telemetry"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                showInspector
+                  ? darkMode
+                    ? "border-cyan-400/50 bg-cyan-500/20 text-cyan-200 shadow-xs"
+                    : "border-indigo-500 bg-indigo-50 text-indigo-800"
+                  : darkMode
+                    ? "border-white/15 bg-white/5 text-slate-300 hover:bg-white/10"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  showInspector ? "bg-cyan-400 animate-pulse" : "bg-slate-400"
+                }`}
+              />
+              Inspector
+            </button>
 
             {/* Architecture Info Button */}
             <button
@@ -927,23 +964,45 @@ export default function TutorWorkspace({
                   checkpoints:
                 </p>
                 <ul className="space-y-2">
-                  {CONCEPT_CARD.evaluationCheckpoints.map((cp, i) => (
-                    <li
-                      key={i}
-                      className={`flex items-start gap-2.5 rounded-xl border p-3 ${
-                        darkMode
-                          ? "border-white/10 bg-slate-950/50 text-slate-200"
-                          : "border-slate-200 bg-slate-50 text-slate-700"
-                      }`}
-                    >
-                      <span
-                        className={`mt-0.5 h-2 w-2 shrink-0 rounded-full ${
-                          darkMode ? "bg-cyan-400" : "bg-indigo-500"
+                  {CONCEPT_CARD.evaluationCheckpoints.map((cp, i) => {
+                    const cpMeta = CHECKPOINT_LABELS[i];
+                    const verified = Boolean(
+                      cpMeta &&
+                        runState.demonstratedCheckpoints?.includes(cpMeta.id)
+                    );
+                    return (
+                      <li
+                        key={i}
+                        className={`flex items-start justify-between gap-2.5 rounded-xl border p-3 transition-colors ${
+                          verified
+                            ? darkMode
+                              ? "border-emerald-500/35 bg-emerald-950/30 text-emerald-100"
+                              : "border-emerald-200 bg-emerald-50 text-emerald-900"
+                            : darkMode
+                              ? "border-white/10 bg-slate-950/50 text-slate-200"
+                              : "border-slate-200 bg-slate-50 text-slate-700"
                         }`}
-                      />
-                      <span>{cp}</span>
-                    </li>
-                  ))}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <span
+                            className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                              verified
+                                ? "bg-emerald-400"
+                                : darkMode
+                                  ? "bg-cyan-400/60"
+                                  : "bg-indigo-400"
+                            }`}
+                          />
+                          <span>{cp}</span>
+                        </div>
+                        {verified && (
+                          <span className="shrink-0 rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300 ring-1 ring-emerald-400/30">
+                            Shown
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
@@ -1051,6 +1110,64 @@ export default function TutorWorkspace({
                   </div>
                 </div>
               </div>
+
+              {showInspector && (
+                <div
+                  aria-label="Live AI Inspector Telemetry"
+                  className={`animate-fade-slide-up border-b px-5 py-3.5 text-xs space-y-2.5 ${
+                    darkMode
+                      ? "border-cyan-500/25 bg-cyan-950/20 text-slate-200"
+                      : "border-indigo-200 bg-indigo-50/70 text-slate-800"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`text-[11px] font-bold uppercase tracking-wider ${
+                        darkMode ? "text-cyan-300" : "text-indigo-700"
+                      }`}
+                    >
+                      AI Inspector · State Machine &amp; Concept Grounding
+                    </span>
+                    <span className="font-mono text-[11px] opacity-80">
+                      Classification:{" "}
+                      <strong>
+                        {runState.lastClassification || "AWAITING_TURN_1"}
+                      </strong>
+                    </span>
+                  </div>
+
+                  <p className="font-mono text-[11px] opacity-90">
+                    Rule Engine:{" "}
+                    {runState.lastRuleDecision ||
+                      "Ready — Turn 1/3 active; clarification & hints available."}
+                  </p>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {CHECKPOINT_LABELS.map((cp) => {
+                      const ok = runState.demonstratedCheckpoints?.includes(
+                        cp.id
+                      );
+                      return (
+                        <span
+                          key={cp.id}
+                          className={`rounded-md px-2 py-0.5 text-[11px] font-semibold transition ${
+                            ok
+                              ? darkMode
+                                ? "bg-emerald-500/20 text-emerald-200 ring-1 ring-emerald-400/40"
+                                : "bg-emerald-100 text-emerald-800 ring-1 ring-emerald-300"
+                              : darkMode
+                                ? "bg-white/5 text-slate-400 ring-1 ring-white/10"
+                                : "bg-white text-slate-500 ring-1 ring-slate-200"
+                          }`}
+                        >
+                          {ok ? "✓ " : "○ "}
+                          {cp.short}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {fallbackActive && (
                 <div
@@ -1186,7 +1303,10 @@ export default function TutorWorkspace({
                           : "border-slate-200 bg-slate-50 text-slate-600"
                       }`}
                     >
-                      <span className="flex items-center gap-1" aria-hidden="true">
+                      <span
+                        className="flex items-center gap-1"
+                        aria-hidden="true"
+                      >
                         <span className="animate-typing-dot h-1.5 w-1.5 rounded-full bg-cyan-400" />
                         <span className="animate-typing-dot h-1.5 w-1.5 rounded-full bg-indigo-400 [animation-delay:180ms]" />
                         <span className="animate-typing-dot h-1.5 w-1.5 rounded-full bg-violet-400 [animation-delay:360ms]" />

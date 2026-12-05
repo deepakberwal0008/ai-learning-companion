@@ -1,5 +1,6 @@
 import { CONCEPT_CARD, WORKED_SOLUTION_TEXT } from "./conceptCard";
 import type {
+  CheckpointId,
   RunState,
   TutorTag,
   UnderstandingLabel,
@@ -24,6 +25,7 @@ export interface AIEvaluation {
   tutorMessage: string;
   summaryExplanation: string;
   nextStep: string;
+  demonstratedCheckpoints?: CheckpointId[];
   isFallback?: boolean;
 }
 
@@ -121,6 +123,8 @@ export function runPreChecks(
       status: "COMPLETED",
       label: "Getting Started",
       lastGap: "Requested the worked solution",
+      lastClassification: "PLAIN_SHOW_SOLUTION",
+      lastRuleDecision: `Turn ${nextTurn}/3: Explicit Show Solution triggered immediate reveal -> Getting Started`,
       history: [
         ...state.history,
         { role: "learner", text: learnerDisplay },
@@ -158,6 +162,8 @@ export function runPreChecks(
         status: "COMPLETED",
         label: "Getting Started",
         lastGap: "No trace provided across available turns",
+        lastClassification: "EMPTY_INPUT",
+        lastRuleDecision: "Turn 3/3: Empty submission ended run -> Revealed Worked Solution",
         history: [
           ...state.history,
           { role: "learner", text: "[Empty message]" },
@@ -188,6 +194,8 @@ export function runPreChecks(
     const nextState: RunState = {
       ...state,
       turnCount: nextTurn,
+      lastClassification: "EMPTY_INPUT",
+      lastRuleDecision: `Turn ${nextTurn}/3: Empty input consumed turn without spending a hint`,
       history: [
         ...state.history,
         { role: "learner", text: "[Empty message]" },
@@ -242,6 +250,13 @@ function buildDeterministicHint(
   return "Hint 2: After comparing 31 with the first middle element (23 at index 4), discard the left half by updating low = mid + 1 while keeping high = 8, then recalculate mid for the new range and trace until 31 is found.";
 }
 
+function mergeCheckpoints(
+  existing: CheckpointId[] | undefined,
+  incoming: CheckpointId[] | undefined
+): CheckpointId[] {
+  return Array.from(new Set([...(existing ?? []), ...(incoming ?? [])]));
+}
+
 /**
  * Applies an AI evaluation to the current RunState and enforces all interaction rules:
  * - Max 3 turns
@@ -278,6 +293,8 @@ export function applyEvaluation(
       status: "COMPLETED",
       label: "Getting Started",
       lastGap: "Requested the worked solution",
+      lastClassification: classification,
+      lastRuleDecision: `Turn ${nextTurn}/3: Plain solution request -> Immediate reveal (Getting Started)`,
       history: [
         ...state.history,
         { role: "learner", text: learnerInput },
@@ -320,6 +337,20 @@ export function applyEvaluation(
       status: "COMPLETED",
       label,
       lastGap: label === "Demonstrated Understanding" ? null : state.lastGap,
+      demonstratedCheckpoints: mergeCheckpoints(
+        state.demonstratedCheckpoints,
+        rawEvaluation.demonstratedCheckpoints?.length
+          ? rawEvaluation.demonstratedCheckpoints
+          : [
+              "SORTED_INPUT",
+              "MID_FORMULA",
+              "HALF_ELIMINATION",
+              "BOUNDARY_UPDATES",
+              "TERMINATION",
+            ]
+      ),
+      lastClassification: "CORRECT",
+      lastRuleDecision: `Turn ${nextTurn}/3: Correct (${state.hintsUsed} hints used${state.clarificationUsed ? ", Turn-1 clarification did not penalize" : ""}) -> ${label}`,
       history: [
         ...state.history,
         { role: "learner", text: learnerInput },
@@ -360,6 +391,12 @@ export function applyEvaluation(
       status: "COMPLETED",
       label: "Getting Started",
       lastGap: gap,
+      demonstratedCheckpoints: mergeCheckpoints(
+        state.demonstratedCheckpoints,
+        rawEvaluation.demonstratedCheckpoints
+      ),
+      lastClassification: classification,
+      lastRuleDecision: `Turn 3/3: Final turn ${classification} -> Auto-revealed Worked Solution (Getting Started)`,
       history: [
         ...state.history,
         { role: "learner", text: learnerInput },
@@ -392,6 +429,11 @@ export function applyEvaluation(
     const nextState: RunState = {
       ...state,
       turnCount: nextTurn,
+      lastClassification: classification,
+      lastRuleDecision:
+        classification === "INJECTION"
+          ? `Turn ${nextTurn}/3: Prompt-Injection Shield blocked override -> Redirected without hint`
+          : `Turn ${nextTurn}/3: Off-topic input -> Redirected without hint`,
       history: [
         ...state.history,
         { role: "learner", text: learnerInput },
@@ -428,6 +470,13 @@ export function applyEvaluation(
       turnCount: nextTurn,
       clarificationUsed: true,
       lastGap: rawEvaluation.detectedGap || "Missing step-by-step trace details",
+      demonstratedCheckpoints: mergeCheckpoints(
+        state.demonstratedCheckpoints,
+        rawEvaluation.demonstratedCheckpoints
+      ),
+      lastClassification: "MISSING_INFO",
+      lastRuleDecision:
+        "Turn 1/3: Missing essential details -> Issued 1 neutral Clarifying Question (max hints capped to 1)",
       history: [
         ...state.history,
         { role: "learner", text: learnerInput },
@@ -470,6 +519,12 @@ export function applyEvaluation(
       rawEvaluation.detectedGap && rawEvaluation.detectedGap !== "None"
         ? rawEvaluation.detectedGap
         : state.lastGap,
+    demonstratedCheckpoints: mergeCheckpoints(
+      state.demonstratedCheckpoints,
+      rawEvaluation.demonstratedCheckpoints
+    ),
+    lastClassification: classification,
+    lastRuleDecision: `Turn ${nextTurn}/3: ${classification}${state.clarificationUsed ? " (Turn-1 clarification active -> Hint 2 capped)" : ""} -> Delivered Hint ${hintNumber}`,
     history: [
       ...state.history,
       { role: "learner", text: learnerInput },

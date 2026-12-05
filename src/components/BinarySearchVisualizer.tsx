@@ -244,6 +244,79 @@ export default function BinarySearchVisualizer({
           {current.decision}
         </span>
       </div>
+
+      {/* Synced Halving Decision Path (O(log n) collapse: 9 -> 4 -> 1) */}
+      <div
+        className={`mt-3 rounded-lg border p-3 ${
+          dark
+            ? "border-white/10 bg-slate-900/60"
+            : "border-slate-200 bg-slate-50/70"
+        }`}
+      >
+        <p
+          className={`mb-2 text-[10px] font-bold uppercase tracking-wider ${
+            dark ? "text-slate-400" : "text-slate-500"
+          }`}
+        >
+          O(log n) Search-Space Collapse
+        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          {trace.map((node, i) => {
+            const active = i === stepIdx;
+            const visited = i <= stepIdx;
+            const foundNode = node.arrayMid === target;
+            const count = node.high - node.low + 1;
+            return (
+              <div key={node.iteration} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setStepIdx(i);
+                  }}
+                  className={`rounded-lg border px-2.5 py-1.5 text-left transition-all duration-300 ${
+                    active
+                      ? foundNode
+                        ? dark
+                          ? "border-emerald-400 bg-emerald-500/20 text-emerald-100 scale-[1.04]"
+                          : "border-emerald-500 bg-emerald-50 text-emerald-900 scale-[1.04]"
+                        : dark
+                          ? "border-cyan-400 bg-cyan-500/20 text-cyan-100 scale-[1.04]"
+                          : "border-indigo-500 bg-indigo-50 text-indigo-900 scale-[1.04]"
+                      : visited
+                        ? dark
+                          ? "border-white/15 bg-white/5 text-slate-300"
+                          : "border-slate-300 bg-white text-slate-700"
+                        : dark
+                          ? "border-white/5 bg-slate-950/40 text-slate-500 opacity-50"
+                          : "border-slate-200 bg-slate-100 text-slate-400 opacity-60"
+                  }`}
+                >
+                  <div className="font-mono text-[10px] font-bold">
+                    [{node.low}..{node.high}] ({count} elem)
+                  </div>
+                  <div className="font-mono text-[11px]">
+                    mid={node.mid} → {node.arrayMid}
+                  </div>
+                </button>
+                {i < trace.length - 1 && (
+                  <span
+                    className={`font-mono text-xs font-bold ${
+                      i < stepIdx
+                        ? dark
+                          ? "text-cyan-400"
+                          : "text-indigo-600"
+                        : "opacity-30"
+                    }`}
+                  >
+                    {i === 0 ? "go right →" : "← go left"}
+                  </span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

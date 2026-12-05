@@ -17,6 +17,9 @@ export default function Home() {
         clarificationUsed: initialState.clarificationUsed,
         status: initialState.status,
         label: initialState.label,
+        demonstratedCheckpoints: initialState.demonstratedCheckpoints ?? [],
+        lastClassification: initialState.lastClassification ?? null,
+        lastRuleDecision: initialState.lastRuleDecision ?? null,
         history: initialState.history,
       }}
     />

@@ -29,6 +29,16 @@ export const HistoryEntrySchema = z.object({
 
 export type HistoryEntry = z.infer<typeof HistoryEntrySchema>;
 
+export const CheckpointIdSchema = z.enum([
+  "SORTED_INPUT",
+  "MID_FORMULA",
+  "HALF_ELIMINATION",
+  "BOUNDARY_UPDATES",
+  "TERMINATION",
+]);
+
+export type CheckpointId = z.infer<typeof CheckpointIdSchema>;
+
 export const RunStateSchema = z.object({
   runId: z.string().min(1),
   turnCount: z.number().int().min(0).max(3),
@@ -37,6 +47,9 @@ export const RunStateSchema = z.object({
   status: z.enum(["ACTIVE", "COMPLETED"]),
   label: UnderstandingLabelSchema.nullable(),
   lastGap: z.string().nullable(),
+  demonstratedCheckpoints: z.array(CheckpointIdSchema).optional().default([]),
+  lastClassification: z.string().nullable().optional().default(null),
+  lastRuleDecision: z.string().nullable().optional().default(null),
   history: z.array(HistoryEntrySchema).max(20),
 });
 
@@ -65,6 +78,9 @@ export function createInitialRunState(): RunState {
     status: "ACTIVE",
     label: null,
     lastGap: null,
+    demonstratedCheckpoints: [],
+    lastClassification: null,
+    lastRuleDecision: null,
     history: [],
   };
 }
