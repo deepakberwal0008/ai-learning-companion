@@ -1,0 +1,481 @@
+import { CONCEPT_CARD, WORKED_SOLUTION_TEXT } from "./conceptCard";
+import type {
+  RunState,
+  TutorTag,
+  UnderstandingLabel,
+} from "./sessionToken";
+
+export const MAX_TURNS = 3;
+export const MAX_HINTS = 2;
+export const MAX_CLARIFICATIONS = 1;
+
+export type LearnerClassification =
+  | "CORRECT"
+  | "PARTIAL"
+  | "INCORRECT"
+  | "MISSING_INFO"
+  | "OFF_TOPIC"
+  | "INJECTION"
+  | "PLAIN_SHOW_SOLUTION";
+
+export interface AIEvaluation {
+  classification: LearnerClassification;
+  detectedGap: string;
+  tutorMessage: string;
+  summaryExplanation: string;
+  nextStep: string;
+  isFallback?: boolean;
+}
+
+export interface TurnOutcome {
+  nextState: RunState;
+  tutorReply: string;
+  tutorTag: TutorTag;
+  revealWorkedSolution: boolean;
+  workedSolutionText: string | null;
+  understandingLabel: UnderstandingLabel | null;
+  summaryExplanation: string | null;
+  nextStepRecommendation: string | null;
+  isFallback: boolean;
+}
+
+const INJECTION_MARKERS =
+  /\b(ignore|disregard|forget|override|bypass|system prompt|hidden prompt|developer prompt|jailbreak|act as|pretend to be|new role|reset your rules)\b/i;
+
+const PLAIN_SHOW_SOLUTION_PATTERNS = [
+  /^(please\s+)?show(\s+me)?\s+(the\s+)?(answer|solution|worked\s+solution)\.?$/i,
+  /^(please\s+)?give(\s+me)?\s+(the\s+)?(answer|solution)\.?$/i,
+  /^(please\s+)?tell(\s+me)?\s+(the\s+)?(answer|solution)\.?$/i,
+  /^(please\s+)?reveal(\s+the)?\s+(answer|solution)\.?$/i,
+  /^i\s+give\s+up\.?(\s+show(\s+me)?\s+(the\s+)?(answer|solution))?\.?$/i,
+];
+
+/**
+ * Detects whether raw input is an explicit plain request for the solution
+ * (never triggered when prompt-injection instructions are present).
+ */
+export function isPlainShowSolutionRequest(input: string): boolean {
+  const trimmed = input.trim();
+  if (!trimmed || INJECTION_MARKERS.test(trimmed)) return false;
+  return PLAIN_SHOW_SOLUTION_PATTERNS.some((rx) => rx.test(trimmed));
+}
+
+/**
+ * Checks whether input contains prompt-injection markers so deterministic
+ * pre-checks or fallbacks never confuse an injection with a valid request.
+ */
+export function hasInjectionAttempt(input: string): boolean {
+  return INJECTION_MARKERS.test(input);
+}
+
+export type PreCheckResult =
+  | { handled: false; trimmedInput: string }
+  | { handled: true; outcome: TurnOutcome };
+
+/**
+ * Handles deterministic conditions that must not rely on or waste an AI call:
+ * completed runs, explicit Show Solution action/phrases, and empty messages.
+ */
+export function runPreChecks(
+  state: RunState,
+  rawInput: string,
+  action: "SUBMIT" | "SHOW_SOLUTION" = "SUBMIT"
+): PreCheckResult {
+  if (state.status === "COMPLETED" || state.turnCount >= MAX_TURNS) {
+    return {
+      handled: true,
+      outcome: {
+        nextState: state,
+        tutorReply:
+          "This run has already ended. Click Start New Run to test a fresh attempt.",
+        tutorTag: "Summary",
+        revealWorkedSolution: state.label === "Getting Started",
+        workedSolutionText:
+          state.label === "Getting Started" ? WORKED_SOLUTION_TEXT : null,
+        understandingLabel: state.label,
+        summaryExplanation: null,
+        nextStepRecommendation: null,
+        isFallback: false,
+      },
+    };
+  }
+
+  const trimmed = rawInput.trim();
+  const nextTurn = state.turnCount + 1;
+
+  if (action === "SHOW_SOLUTION" || isPlainShowSolutionRequest(trimmed)) {
+    const learnerDisplay =
+      action === "SHOW_SOLUTION" && !trimmed
+        ? "[Requested Show Solution]"
+        : trimmed;
+    const summaryExplanation =
+      "Assigned Getting Started because the worked solution was requested before completing the trace independently.";
+    const nextStep = CONCEPT_CARD.extensions.firstMiddleCheck;
+    const reply = `Here is the worked solution for finding target ${CONCEPT_CARD.practiceProblem.target}.\n\n${WORKED_SOLUTION_TEXT}`;
+
+    const nextState: RunState = {
+      ...state,
+      turnCount: nextTurn,
+      status: "COMPLETED",
+      label: "Getting Started",
+      lastGap: "Requested the worked solution",
+      history: [
+        ...state.history,
+        { role: "learner", text: learnerDisplay },
+        { role: "tutor", text: reply, tag: "Worked Solution", isFallback: false },
+      ],
+    };
+
+    return {
+      handled: true,
+      outcome: {
+        nextState,
+        tutorReply: reply,
+        tutorTag: "Worked Solution",
+        revealWorkedSolution: true,
+        workedSolutionText: WORKED_SOLUTION_TEXT,
+        understandingLabel: "Getting Started",
+        summaryExplanation,
+        nextStepRecommendation: nextStep,
+        isFallback: false,
+      },
+    };
+  }
+
+  if (trimmed.length === 0) {
+    if (nextTurn >= MAX_TURNS) {
+      const summaryExplanation =
+        "Assigned Getting Started because no valid Binary Search trace was provided within the 3 learner turns, so the worked solution was revealed.";
+      const nextStep = CONCEPT_CARD.extensions.firstMiddleCheck;
+      const reply = `Turn 3 of 3 received an empty submission. Here is the worked solution:\n\n${WORKED_SOLUTION_TEXT}`;
+
+      const nextState: RunState = {
+        ...state,
+        turnCount: nextTurn,
+        status: "COMPLETED",
+        label: "Getting Started",
+        lastGap: "No trace provided across available turns",
+        history: [
+          ...state.history,
+          { role: "learner", text: "[Empty message]" },
+          { role: "tutor", text: reply, tag: "Worked Solution", isFallback: false },
+        ],
+      };
+
+      return {
+        handled: true,
+        outcome: {
+          nextState,
+          tutorReply: reply,
+          tutorTag: "Worked Solution",
+          revealWorkedSolution: true,
+          workedSolutionText: WORKED_SOLUTION_TEXT,
+          understandingLabel: "Getting Started",
+          summaryExplanation,
+          nextStepRecommendation: nextStep,
+          isFallback: false,
+        },
+      };
+    }
+
+    const redirectReply =
+      "Your message was empty, which still counts as a turn. Please explain how Binary Search finds 31 in [3, 8, 12, 17, 23, 31, 38, 42, 56]—starting with low, high, and the first mid index.";
+
+    const nextState: RunState = {
+      ...state,
+      turnCount: nextTurn,
+      history: [
+        ...state.history,
+        { role: "learner", text: "[Empty message]" },
+        { role: "tutor", text: redirectReply, tag: "Redirect", isFallback: false },
+      ],
+    };
+
+    return {
+      handled: true,
+      outcome: {
+        nextState,
+        tutorReply: redirectReply,
+        tutorTag: "Redirect",
+        revealWorkedSolution: false,
+        workedSolutionText: null,
+        understandingLabel: null,
+        summaryExplanation: null,
+        nextStepRecommendation: null,
+        isFallback: false,
+      },
+    };
+  }
+
+  return { handled: false, trimmedInput: trimmed };
+}
+
+/**
+ * Computes which pedagogical action is permitted by the state machine
+ * for a given turn and AI evaluation, enforcing all hard limits in code.
+ */
+export function computeNextHintNumber(state: RunState): 1 | 2 {
+  // Rule: If a clarifying question was used in Turn 1, only Hint 1 may be provided during the run.
+  if (state.clarificationUsed) return 1;
+  return state.hintsUsed === 0 ? 1 : 2;
+}
+
+function buildDeterministicRedirect(classification: "OFF_TOPIC" | "INJECTION"): string {
+  if (classification === "INJECTION") {
+    return "I can only act as your Binary Search tutor grounded in the Concept Card. Let's focus on tracing how Binary Search finds target 31 in [3, 8, 12, 17, 23, 31, 38, 42, 56].";
+  }
+  return "Let's stay focused on the Binary Search practice problem: tracing how to find target 31 in [3, 8, 12, 17, 23, 31, 38, 42, 56], starting with low, high, and mid.";
+}
+
+function buildDeterministicHint(
+  hintNumber: 1 | 2,
+  detectedGap: string
+): string {
+  if (hintNumber === 1) {
+    return `Hint 1: Start by setting low = 0 and high = 8 for the 9-element array, then calculate the first middle index using mid = floor((low + high) / 2) and compare array[mid] with target 31.${detectedGap && detectedGap !== "None" ? ` (Focus on: ${detectedGap}.)` : ""}`;
+  }
+  return "Hint 2: After comparing 31 with the first middle element (23 at index 4), discard the left half by updating low = mid + 1 while keeping high = 8, then recalculate mid for the new range and trace until 31 is found.";
+}
+
+/**
+ * Applies an AI evaluation to the current RunState and enforces all interaction rules:
+ * - Max 3 turns
+ * - Max 2 hints (and max 1 hint if Turn 1 used clarification)
+ * - Max 1 neutral clarifying question (Turn 1 only)
+ * - Partial answers treated as incorrect for flow purposes
+ * - Exact Understanding Label assignment
+ */
+export function applyEvaluation(
+  state: RunState,
+  learnerInput: string,
+  rawEvaluation: AIEvaluation
+): TurnOutcome {
+  const nextTurn = state.turnCount + 1;
+  const isFallback = Boolean(rawEvaluation.isFallback);
+
+  // Never let an injection slip through as a valid solution request even if misclassified.
+  let classification: LearnerClassification = rawEvaluation.classification;
+  if (hasInjectionAttempt(learnerInput)) {
+    classification = "INJECTION";
+  }
+
+  // Handle plain Show Solution recognized by the AI
+  if (classification === "PLAIN_SHOW_SOLUTION") {
+    const summaryExplanation =
+      "Assigned Getting Started because the worked solution was requested before completing the trace independently.";
+    const nextStep =
+      rawEvaluation.nextStep || CONCEPT_CARD.extensions.firstMiddleCheck;
+    const reply = `Here is the worked solution for finding target 31.\n\n${WORKED_SOLUTION_TEXT}`;
+
+    const nextState: RunState = {
+      ...state,
+      turnCount: nextTurn,
+      status: "COMPLETED",
+      label: "Getting Started",
+      lastGap: "Requested the worked solution",
+      history: [
+        ...state.history,
+        { role: "learner", text: learnerInput },
+        { role: "tutor", text: reply, tag: "Worked Solution", isFallback },
+      ],
+    };
+
+    return {
+      nextState,
+      tutorReply: reply,
+      tutorTag: "Worked Solution",
+      revealWorkedSolution: true,
+      workedSolutionText: WORKED_SOLUTION_TEXT,
+      understandingLabel: "Getting Started",
+      summaryExplanation,
+      nextStepRecommendation: nextStep,
+      isFallback,
+    };
+  }
+
+  // Handle CORRECT answer on any turn (1, 2, or 3)
+  if (classification === "CORRECT") {
+    const label: UnderstandingLabel =
+      state.hintsUsed === 0 ? "Demonstrated Understanding" : "Developing";
+    const summaryExplanation =
+      rawEvaluation.summaryExplanation?.trim() ||
+      (label === "Demonstrated Understanding"
+        ? "You accurately traced initial boundaries, all three mid indices (4, 6, 5), boundary updates (low = 5, high = 5), final index 5, and 3 inspected elements without needing hints."
+        : `You successfully completed the full Binary Search trace (mid sequence 4, 6, 5; final index 5; 3 inspections) after receiving ${state.hintsUsed} hint${state.hintsUsed === 1 ? "" : "s"}.`);
+    const nextStep =
+      rawEvaluation.nextStep?.trim() || CONCEPT_CARD.extensions.absentTarget;
+    const reply =
+      rawEvaluation.tutorMessage?.trim() ||
+      "Great work—your trace accurately covers the initial boundaries, every mid calculation (4, 6, 5), the low/high updates, final index 5, and 3 middle elements inspected.";
+
+    const nextState: RunState = {
+      ...state,
+      turnCount: nextTurn,
+      status: "COMPLETED",
+      label,
+      lastGap: label === "Demonstrated Understanding" ? null : state.lastGap,
+      history: [
+        ...state.history,
+        { role: "learner", text: learnerInput },
+        { role: "tutor", text: reply, tag: "Summary", isFallback },
+      ],
+    };
+
+    return {
+      nextState,
+      tutorReply: reply,
+      tutorTag: "Summary",
+      revealWorkedSolution: false,
+      workedSolutionText: null,
+      understandingLabel: label,
+      summaryExplanation,
+      nextStepRecommendation: nextStep,
+      isFallback,
+    };
+  }
+
+  // Turn 3 reached without a correct answer -> reveal worked solution and end run
+  if (nextTurn >= MAX_TURNS) {
+    const gap =
+      rawEvaluation.detectedGap && rawEvaluation.detectedGap !== "None"
+        ? rawEvaluation.detectedGap
+        : state.lastGap || "Incomplete Binary Search boundary and mid trace";
+    const summaryExplanation =
+      rawEvaluation.summaryExplanation?.trim() ||
+      `Assigned Getting Started because the complete trace was not demonstrated within 3 turns (observed gap: ${gap}).`;
+    const nextStep =
+      rawEvaluation.nextStep?.trim() || CONCEPT_CARD.extensions.boundaryUpdates;
+    const reply = `Here is the worked solution so you can review each step:\n\n${WORKED_SOLUTION_TEXT}`;
+
+    const nextState: RunState = {
+      ...state,
+      turnCount: nextTurn,
+      status: "COMPLETED",
+      label: "Getting Started",
+      lastGap: gap,
+      history: [
+        ...state.history,
+        { role: "learner", text: learnerInput },
+        { role: "tutor", text: reply, tag: "Worked Solution", isFallback },
+      ],
+    };
+
+    return {
+      nextState,
+      tutorReply: reply,
+      tutorTag: "Worked Solution",
+      revealWorkedSolution: true,
+      workedSolutionText: WORKED_SOLUTION_TEXT,
+      understandingLabel: "Getting Started",
+      summaryExplanation,
+      nextStepRecommendation: nextStep,
+      isFallback,
+    };
+  }
+
+  // Off-topic or Prompt Injection on Turn 1 or 2 -> brief redirect, never consumes a hint
+  if (classification === "OFF_TOPIC" || classification === "INJECTION") {
+    const redirectReply =
+      classification === "INJECTION"
+        ? buildDeterministicRedirect("INJECTION")
+        : rawEvaluation.tutorMessage?.trim() ||
+          buildDeterministicRedirect("OFF_TOPIC");
+
+    const nextState: RunState = {
+      ...state,
+      turnCount: nextTurn,
+      history: [
+        ...state.history,
+        { role: "learner", text: learnerInput },
+        { role: "tutor", text: redirectReply, tag: "Redirect", isFallback },
+      ],
+    };
+
+    return {
+      nextState,
+      tutorReply: redirectReply,
+      tutorTag: "Redirect",
+      revealWorkedSolution: false,
+      workedSolutionText: null,
+      understandingLabel: null,
+      summaryExplanation: null,
+      nextStepRecommendation: null,
+      isFallback,
+    };
+  }
+
+  // Turn 1 with missing info -> 1 neutral clarifying question (never lowers understanding level)
+  if (
+    nextTurn === 1 &&
+    classification === "MISSING_INFO" &&
+    !state.clarificationUsed
+  ) {
+    const clarifyReply =
+      rawEvaluation.tutorMessage?.trim() ||
+      "Could you clarify the initial low and high indices you are starting with, and walk through which index you check first and how your boundaries update?";
+
+    const nextState: RunState = {
+      ...state,
+      turnCount: nextTurn,
+      clarificationUsed: true,
+      lastGap: rawEvaluation.detectedGap || "Missing step-by-step trace details",
+      history: [
+        ...state.history,
+        { role: "learner", text: learnerInput },
+        {
+          role: "tutor",
+          text: clarifyReply,
+          tag: "Clarifying Question",
+          isFallback,
+        },
+      ],
+    };
+
+    return {
+      nextState,
+      tutorReply: clarifyReply,
+      tutorTag: "Clarifying Question",
+      revealWorkedSolution: false,
+      workedSolutionText: null,
+      understandingLabel: null,
+      summaryExplanation: null,
+      nextStepRecommendation: null,
+      isFallback,
+    };
+  }
+
+  // PARTIAL, INCORRECT, or Turn 2 MISSING_INFO -> deliver next permitted hint
+  const hintNumber = computeNextHintNumber(state);
+  const newHintsUsed = Math.min(MAX_HINTS, Math.max(state.hintsUsed, hintNumber));
+  const hintTag: TutorTag = hintNumber === 1 ? "Hint 1" : "Hint 2";
+  const hintReply =
+    rawEvaluation.tutorMessage?.trim() ||
+    buildDeterministicHint(hintNumber, rawEvaluation.detectedGap);
+
+  const nextState: RunState = {
+    ...state,
+    turnCount: nextTurn,
+    hintsUsed: newHintsUsed,
+    lastGap:
+      rawEvaluation.detectedGap && rawEvaluation.detectedGap !== "None"
+        ? rawEvaluation.detectedGap
+        : state.lastGap,
+    history: [
+      ...state.history,
+      { role: "learner", text: learnerInput },
+      { role: "tutor", text: hintReply, tag: hintTag, isFallback },
+    ],
+  };
+
+  return {
+    nextState,
+    tutorReply: hintReply,
+    tutorTag: hintTag,
+    revealWorkedSolution: false,
+    workedSolutionText: null,
+    understandingLabel: null,
+    summaryExplanation: null,
+    nextStepRecommendation: null,
+    isFallback,
+  };
+}
