@@ -1,0 +1,24 @@
+import TutorWorkspace from "@/components/TutorWorkspace";
+import { createInitialRunState, sealRunState } from "@/lib/sessionToken";
+
+export const dynamic = "force-dynamic";
+
+export default function Home() {
+  const initialState = createInitialRunState();
+  const initialStateToken = sealRunState(initialState);
+
+  return (
+    <TutorWorkspace
+      initialStateToken={initialStateToken}
+      initialState={{
+        runId: initialState.runId,
+        turnCount: initialState.turnCount,
+        hintsUsed: initialState.hintsUsed,
+        clarificationUsed: initialState.clarificationUsed,
+        status: initialState.status,
+        label: initialState.label,
+        history: initialState.history,
+      }}
+    />
+  );
+}
